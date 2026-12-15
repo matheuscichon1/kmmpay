@@ -4,13 +4,18 @@ import * as Notifications from 'expo-notifications';
 import { cancelIds, requestPermission, rescheduleAll, scheduleForTransaction } from './notifications';
 import { deleteAccount } from './auth';
 import { parseStoredTransactions, removePin } from './security';
-import { Settings, Transaction } from './types';
+import { maskDocument, maskPixKey, normalizePixKey, onlyDigits } from './br';
+import { decrypt, destroyKey, encrypt } from './crypto';
+import { SensitiveInput, Settings, Transaction } from './types';
 import { addMonths, todayISO, uid } from './utils';
 
 
 const DEFAULT_SETTINGS: Settings = { notificationsEnabled: true, daysBefore: 2, hour: 9, lockEnabled: false, biometricEnabled: false };
 
-export type TxInput = Omit<Transaction, 'id' | 'notificationIds' | 'createdAt'>;
+export type TxInput = Omit<Transaction, 'id' | 'notificationIds' | 'createdAt' | 'documentEnc' | 'documentMask' | 'pixKeyEnc' | 'pixKeyMask'> & {
+  /** undefined = manter o valor atual; '' = remover */
+  sensitive?: SensitiveInput;
+};
 
 interface Store {
   ready: boolean;
@@ -22,6 +27,8 @@ interface Store {
   togglePaid: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
   wipeAll: () => Promise<void>;
+  /** Decifra CPF/CNPJ e chave Pix de um lançamento (para editar/exportar). */
+  reveal: (tx: Transaction) => Promise<SensitiveInput>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -68,7 +75,45 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     })();
   }, [persist, TX_KEY, SETTINGS_KEY]);
 
-  const add = async (input: TxInput, repeatMonths = 1) => {
+  /** Cifra os campos sensíveis; nunca grava CPF/CNPJ ou chave Pix em texto claro. */
+  const sealSensitive = async (sens: SensitiveInput | undefined, prev?: Transaction): Promise<Partial<Transaction>> => {
+    if (!sens) return prev ? { documentEnc: prev.documentEnc, documentMask: prev.documentMask, pixKeyType: prev.pixKeyType, pixKeyEnc: prev.pixKeyEnc, pixKeyMask: prev.pixKeyMask } : {};
+    const out: Partial<Transaction> = {};
+    const doc = onlyDigits(sens.document ?? '');
+    if (doc) {
+      out.documentEnc = await encrypt(userId, doc);
+      out.documentMask = maskDocument(doc);
+    }
+    if (sens.pixKey?.trim() && sens.pixKeyType) {
+      const k = normalizePixKey(sens.pixKeyType, sens.pixKey);
+      out.pixKeyType = sens.pixKeyType;
+      out.pixKeyEnc = await encrypt(userId, k);
+      out.pixKeyMask = maskPixKey(sens.pixKeyType, k);
+    }
+    return out;
+  };
+
+  const strip = (t: Transaction): Transaction => {
+    const { documentEnc, documentMask, pixKeyType, pixKeyEnc, pixKeyMask, ...rest } = t;
+    return rest as Transaction;
+  };
+
+  const reveal = async (tx: Transaction): Promise<SensitiveInput> => {
+    const r: SensitiveInput = {};
+    try {
+      if (tx.documentEnc) r.document = await decrypt(userId, tx.documentEnc);
+      if (tx.pixKeyEnc) {
+        r.pixKey = await decrypt(userId, tx.pixKeyEnc);
+        r.pixKeyType = tx.pixKeyType;
+      }
+    } catch {
+      // chave apagada ou dado adulterado: GCM recusa a decifragem
+    }
+    return r;
+  };
+
+  const add = async ({ sensitive, ...input }: TxInput, repeatMonths = 1) => {
+    const sealed = await sealSensitive(sensitive);
     const created: Transaction[] = [];
     for (let i = 0; i < Math.max(1, repeatMonths); i++) {
       const tx: Transaction = {
@@ -77,6 +122,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         paid: i === 0 ? input.paid : false,
         paidDate: i === 0 ? input.paidDate : undefined,
         description: repeatMonths > 1 ? `${input.description} (${i + 1}/${repeatMonths})` : input.description,
+        ...sealed,
         id: uid(),
         notificationIds: [],
         createdAt: new Date().toISOString(),
@@ -87,11 +133,11 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     await persist([...txRef.current, ...created]);
   };
 
-  const update = async (id: string, input: TxInput) => {
+  const update = async (id: string, { sensitive, ...input }: TxInput) => {
     const old = txRef.current.find((t) => t.id === id);
     if (!old) return;
     await cancelIds(old.notificationIds);
-    const tx: Transaction = { ...old, ...input };
+    const tx: Transaction = { ...strip(old), ...input, ...(await sealSensitive(sensitive, old)) };
     tx.notificationIds = await scheduleForTransaction(tx, settingsRef.current);
     await persist(txRef.current.map((t) => (t.id === id ? tx : t)));
   };
@@ -106,7 +152,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     const old = txRef.current.find((t) => t.id === id);
     if (!old) return;
     const paid = !old.paid;
-    await update(id, { ...old, paid, paidDate: paid ? todayISO() : undefined });
+    await update(id, { ...strip(old), paid, paidDate: paid ? todayISO() : undefined });
   };
 
   const saveSettings = async (s: Settings) => {
@@ -123,6 +169,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
     await AsyncStorage.clear();
     await removePin();
+    await destroyKey(userId); // descarte criptográfico de CPF/Pix
     txRef.current = [];
     settingsRef.current = DEFAULT_SETTINGS;
     setTransactions([]);
@@ -130,7 +177,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   };
 
   return (
-    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll }}>
+    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll, reveal }}>
       {children}
     </Ctx.Provider>
   );

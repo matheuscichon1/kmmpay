@@ -1,6 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { formatDocument, PIX_TYPES, PixKeyType, validateDocument, validatePixKey } from '../br';
 import { isValidISODate, MAX_AMOUNT, MAX_DESC, sanitizeText } from '../security';
 import { TxInput, useStore } from '../store';
 import { colors } from '../theme';
@@ -16,7 +17,7 @@ interface Props {
 }
 
 export default function TxForm({ visible, onClose, editing, defaultType = 'despesa' }: Props) {
-  const { add, update, remove } = useStore();
+  const { add, update, remove, reveal } = useStore();
   const [type, setType] = useState<TxType>(defaultType);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
@@ -27,6 +28,12 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
   const [repeat, setRepeat] = useState('1');
   const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState('');
+  const [counterparty, setCounterparty] = useState('');
+  const [doc, setDoc] = useState('');
+  const [pixType, setPixType] = useState<PixKeyType>('cpf');
+  const [pixKey, setPixKey] = useState('');
+  const [sensDirty, setSensDirty] = useState(false);
+  const [fieldErr, setFieldErr] = useState<{ doc?: string; pix?: string }>({});
 
   useEffect(() => {
     if (!visible) return;
@@ -41,7 +48,27 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     setPaid(editing?.paid ?? false);
     setRepeat('1');
     setError('');
+    setCounterparty(editing?.counterparty ?? '');
+    setDoc('');
+    setPixKey('');
+    setPixType(editing?.pixKeyType ?? 'cpf');
+    setSensDirty(false);
+    setFieldErr({});
+    // decifra só ao abrir para editar; o texto claro fica apenas em memória
+    if (editing && (editing.documentEnc || editing.pixKeyEnc))
+      reveal(editing).then((r) => {
+        setDoc(r.document ? formatDocument(r.document) : '');
+        setPixKey(r.pixKey ?? '');
+        if (r.pixKeyType) setPixType(r.pixKeyType);
+      });
   }, [visible, editing, defaultType]);
+
+  const onDoc = (t: string) => { setDoc(formatDocument(t)); setSensDirty(true); setFieldErr((e) => ({ ...e, doc: undefined })); };
+  const onPix = (t: string) => {
+    setPixKey(pixType === 'cpf' || pixType === 'cnpj' ? formatDocument(t) : t);
+    setSensDirty(true);
+    setFieldErr((e) => ({ ...e, pix: undefined }));
+  };
 
   const changeType = (t: TxType) => {
     setType(t);
@@ -61,6 +88,12 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     if (value <= 0) return setError('Informe um valor maior que zero, por exemplo 150,00.');
     if (value > MAX_AMOUNT) return setError('Valor acima do limite permitido (R$ 999.999.999,99).');
     if (!isValidISODate(dueDate)) return setError('Informe uma data de vencimento válida, no formato DD/MM/AAAA.');
+    const docErr = validateDocument(doc);
+    const pixErr = validatePixKey(pixType, pixKey);
+    if (docErr || pixErr) {
+      setFieldErr({ doc: docErr ?? undefined, pix: pixErr ?? undefined });
+      return setError('Corrija os campos destacados.');
+    }
     const rep = parseInt(repeat, 10);
     if (!editing && (isNaN(rep) || rep < 1 || rep > 60)) return setError('Repetição deve ser entre 1 e 60 meses.');
     const input: TxInput = {
@@ -71,6 +104,9 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
       dueDate,
       paid,
       paidDate: paid ? editing?.paidDate ?? todayISO() : undefined,
+      counterparty: sanitizeText(counterparty) || undefined,
+      // undefined mantém o que já está cifrado; só reenvia se o usuário alterou
+      sensitive: !editing || sensDirty ? { document: doc, pixKeyType: pixType, pixKey } : undefined,
     };
     if (editing) await update(editing.id, input);
     else await add(input, Math.min(60, Math.max(1, parseInt(repeat, 10) || 1)));
@@ -147,6 +183,32 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
           ))}
         </View>
 
+        <Text style={s.label}>{type === 'receita' ? 'Pagador' : 'Favorecido'} (opcional)</Text>
+        <TextInput style={s.input} value={counterparty} onChangeText={setCounterparty} maxLength={MAX_DESC} placeholder="Nome da pessoa ou empresa" />
+
+        <Text style={s.label}>CPF ou CNPJ (opcional) 🔒</Text>
+        <TextInput style={[s.input, fieldErr.doc && s.inputErr]} value={doc} onChangeText={onDoc} keyboardType="number-pad" maxLength={18}
+          placeholder="000.000.000-00" autoComplete="off" importantForAutofill="no"
+          onBlur={() => setFieldErr((e) => ({ ...e, doc: validateDocument(doc) ?? undefined }))} />
+        {!!fieldErr.doc && <Text style={s.fieldErr}>{fieldErr.doc}</Text>}
+
+        <Text style={s.label}>Chave Pix (opcional) 🔒</Text>
+        <View style={s.chips}>
+          {PIX_TYPES.map((p) => (
+            <Pressable key={p.value} onPress={() => { setPixType(p.value); setPixKey(''); setSensDirty(true); setFieldErr((e) => ({ ...e, pix: undefined })); }}
+              style={[s.chip, pixType === p.value && { backgroundColor: colors.primary, borderColor: colors.primary }]}>
+              <Text style={[s.chipText, pixType === p.value && { color: '#fff' }]}>{p.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextInput style={[s.input, { marginTop: 8 }, fieldErr.pix && s.inputErr]} value={pixKey} onChangeText={onPix} autoCapitalize="none" autoCorrect={false}
+          autoComplete="off" importantForAutofill="no" maxLength={pixType === 'aleatoria' ? 36 : 77}
+          keyboardType={pixType === 'cpf' || pixType === 'cnpj' ? 'number-pad' : pixType === 'telefone' ? 'phone-pad' : pixType === 'email' ? 'email-address' : 'default'}
+          placeholder={{ cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', email: 'nome@empresa.com', telefone: '(11) 91234-5678', aleatoria: '123e4567-e89b-...' }[pixType]}
+          onBlur={() => setFieldErr((e) => ({ ...e, pix: validatePixKey(pixType, pixKey) ?? undefined }))} />
+        {!!fieldErr.pix && <Text style={s.fieldErr}>{fieldErr.pix}</Text>}
+        <Text style={s.hint}>🔒 CPF/CNPJ e chave Pix são criptografados (AES-256) e exibidos mascarados.</Text>
+
         <View style={s.switchRow}>
           <Text style={s.switchLabel}>{type === 'receita' ? 'Já recebido' : 'Já pago'}</Text>
           <Switch value={paid} onValueChange={setPaid} trackColor={{ true: accent }} />
@@ -188,4 +250,6 @@ const s = StyleSheet.create({
   switchLabel: { fontSize: 16, color: colors.text },
   hint: { fontSize: 12, color: colors.muted, marginTop: 4 },
   error: { color: colors.despesa, marginTop: 16 },
+  inputErr: { borderColor: colors.despesa },
+  fieldErr: { color: colors.despesa, fontSize: 12, marginTop: 4 },
 });

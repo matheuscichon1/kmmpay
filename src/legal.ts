@@ -1,4 +1,4 @@
-export const PRIVACY_POLICY = `POLÍTICA DE PRIVACIDADE — KMM Pay (versão 1.2)
+export const PRIVACY_POLICY = `POLÍTICA DE PRIVACIDADE — KMM Pay (versão 1.3)
 
 Esta política segue a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).
 
@@ -6,6 +6,7 @@ Esta política segue a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 —
 • Dados de cadastro: nome e e-mail, usados para criar sua conta, permitir o login e enviar códigos de confirmação e de redefinição de senha.
 • Sua senha nunca é armazenada em texto: o provedor de autenticação guarda apenas um hash criptográfico (bcrypt).
 • Lançamentos financeiros que você cadastra: descrição, valor, categoria, vencimento e status.
+• Opcionalmente, nome, CPF/CNPJ e chave Pix de favorecidos ou pagadores. CPF/CNPJ e chaves Pix são criptografados (AES-256-GCM) com uma chave exclusiva guardada no armazenamento seguro do Android e exibidos sempre mascarados.
 • Preferências do app (lembretes, horário, bloqueio).
 • O PIN de acesso é guardado apenas como hash criptográfico no armazenamento seguro do Android.
 Não coletamos CPF, localização, contatos nem dados de uso.

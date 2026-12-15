@@ -2,13 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
+import { isEncrypted } from './crypto';
 import { CATEGORIES, Transaction } from './types';
 
 const PIN_KEY = 'kmmpay_pin_hash';
 const SALT_KEY = 'kmmpay_pin_salt';
 const ATTEMPTS_KEY = 'kmmpay_pin_attempts';
 export const CONSENT_KEY = '@kmmpay/consent';
-export const CONSENT_VERSION = '1.2'; // alterar exige novo aceite
+export const CONSENT_VERSION = '1.3'; // alterar exige novo aceite
 
 export const MAX_AMOUNT = 999_999_999.99;
 export const MAX_DESC = 80;
@@ -135,7 +136,12 @@ export function validateTx(t: any): t is Transaction {
     typeof t.category === 'string' && CATEGORIES[t.type as 'receita' | 'despesa'].includes(t.category) &&
     typeof t.dueDate === 'string' && isValidISODate(t.dueDate) &&
     typeof t.paid === 'boolean' &&
-    Array.isArray(t.notificationIds)
+    Array.isArray(t.notificationIds) &&
+    (t.counterparty === undefined || (typeof t.counterparty === 'string' && t.counterparty.length <= MAX_DESC)) &&
+    // CPF/CNPJ e Pix só são aceitos cifrados
+    (t.documentEnc === undefined || isEncrypted(t.documentEnc)) &&
+    (t.pixKeyEnc === undefined || isEncrypted(t.pixKeyEnc)) &&
+    (t.pixKeyType === undefined || ['cpf', 'cnpj', 'email', 'telefone', 'aleatoria'].includes(t.pixKeyType))
   );
 }
 

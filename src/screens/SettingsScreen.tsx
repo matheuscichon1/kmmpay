@@ -14,7 +14,7 @@ const DAYS = [0, 1, 2, 3, 5, 7];
 const HOURS = [7, 8, 9, 10, 12, 18, 20];
 
 export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => void; onSignOut: () => void }) {
-  const { settings, saveSettings, transactions, wipeAll } = useStore();
+  const { settings, saveSettings, transactions, wipeAll, reveal } = useStore();
   const [kind, setKind] = useState<LockKind | null>(null);
   const [setupKind, setSetupKind] = useState<LockKind | null>(null);
   const [bio, setBio] = useState({ face: false, finger: false });
@@ -51,11 +51,20 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
 
   // Direito de acesso e portabilidade (LGPD art. 18, II e V)
   const exportData = async () => {
+    // o arquivo exportado contém CPF/CNPJ e Pix legíveis: aviso antes de compartilhar
+    const go = await new Promise<boolean>((res) => Alert.alert('Exportar meus dados', 'O arquivo terá seus dados completos, incluindo CPF/CNPJ e chaves Pix sem máscara. Compartilhe apenas com destinos de confiança.', [{ text: 'Cancelar', style: 'cancel', onPress: () => res(false) }, { text: 'Exportar dados', onPress: () => res(true) }]));
+    if (!go) return;
     const payload = {
       app: 'KMM Pay',
       exportedAt: new Date().toISOString(),
       settings: { ...settings },
-      transactions: transactions.map(({ notificationIds, ...t }) => t),
+      // portabilidade: o titular recebe os próprios dados legíveis
+      transactions: await Promise.all(
+        transactions.map(async ({ notificationIds, documentEnc, documentMask, pixKeyEnc, pixKeyMask, ...t }) => {
+          const r = await reveal({ ...t, notificationIds, documentEnc, pixKeyEnc } as any);
+          return { ...t, cpfCnpj: r.document, chavePix: r.pixKey };
+        }),
+      ),
     };
     await Share.share({ title: 'Meus dados - KMM Pay', message: JSON.stringify(payload, null, 2) });
   };

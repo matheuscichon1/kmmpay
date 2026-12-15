@@ -20,6 +20,11 @@ export default function TxItem({ tx, onPress, onTogglePaid }: { tx: Transaction;
         <Text style={s.meta}>
           {tx.category} · {formatDate(tx.dueDate)} · <Text style={{ color: statusColor }}>{status}</Text>
         </Text>
+        {(tx.counterparty || tx.documentMask || tx.pixKeyMask) && (
+          <Text style={s.meta} numberOfLines={1}>
+            {[tx.counterparty, tx.documentMask, tx.pixKeyMask && `Pix ${tx.pixKeyMask}`].filter(Boolean).join(' · ')}
+          </Text>
+        )}
       </View>
       <Text style={[s.amount, { color: isR ? colors.receita : colors.despesa }]}>
         {isR ? '+' : '−'} {brl(tx.amount)}

@@ -1,3 +1,5 @@
+import type { PixKeyType } from './br';
+
 export type TxType = 'receita' | 'despesa';
 
 export interface Transaction {
@@ -11,6 +13,22 @@ export interface Transaction {
   paidDate?: string;
   notificationIds: string[];
   createdAt: string;
+  /** Favorecido (despesa) ou pagador (receita) — opcional */
+  counterparty?: string;
+  /** CPF/CNPJ cifrado (AES-256-GCM) e máscara para exibição */
+  documentEnc?: string;
+  documentMask?: string;
+  /** Chave Pix cifrada (AES-256-GCM), tipo e máscara para exibição */
+  pixKeyType?: PixKeyType;
+  pixKeyEnc?: string;
+  pixKeyMask?: string;
+}
+
+/** Dados sensíveis em texto claro — existem só em memória, no formulário. */
+export interface SensitiveInput {
+  document?: string;
+  pixKeyType?: PixKeyType;
+  pixKey?: string;
 }
 
 export interface Settings {
