@@ -1,0 +1,149 @@
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import type { Session } from '@supabase/supabase-js';
+import { isFreshInteractiveLogin, isRecovering, logout, onRecoveryFinished } from './auth';
+import { supabase } from './supabase';
+import { Logo } from './components/Logo';
+import TxForm from './components/TxForm';
+import { getConsent, hasPin, saveConsent } from './security';
+import Auth from './screens/Auth';
+import Consent from './screens/Consent';
+import Dashboard from './screens/Dashboard';
+import Lock from './screens/Lock';
+import Reminders from './screens/Reminders';
+import SettingsScreen from './screens/SettingsScreen';
+import Transactions from './screens/Transactions';
+import { StoreProvider, useStore } from './store';
+import { colors } from './theme';
+import { Transaction } from './types';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+type Tab = 'dashboard' | 'lancamentos' | 'lembretes' | 'ajustes';
+const TABS: { key: Tab; label: string; icon: string; title: string }[] = [
+  { key: 'dashboard', label: 'Painel', icon: '📊', title: 'Dashboard' },
+  { key: 'lancamentos', label: 'Lançamentos', icon: '📋', title: 'Lançamentos' },
+  { key: 'lembretes', label: 'Contas', icon: '🔔', title: 'Contas a pagar e receber' },
+  { key: 'ajustes', label: 'Ajustes', icon: '⚙️', title: 'Ajustes' },
+];
+const AUTO_LOCK_MS = 60_000; // bloqueia após 1 min em segundo plano
+
+function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWiped: () => void; freshLogin: boolean }) {
+  const { ready, settings } = useStore();
+  const [locked, setLocked] = useState<boolean | null>(null); // null = ainda verificando
+  const [tab, setTab] = useState<Tab>('dashboard');
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const bgAt = useRef(0);
+
+  // Desbloqueio inicial: só exige PIN se o bloqueio estiver ativo e houver PIN cadastrado
+  useEffect(() => {
+    if (!ready) return;
+    (async () => setLocked(!freshLogin && settings.lockEnabled && (await hasPin())))();
+  }, [ready]);
+
+  // Bloqueio automático ao voltar do segundo plano
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', async (st) => {
+      if (st === 'background') bgAt.current = Date.now();
+      if (st === 'active' && bgAt.current && Date.now() - bgAt.current > AUTO_LOCK_MS && settings.lockEnabled && (await hasPin())) setLocked(true);
+    });
+    return () => sub.remove();
+  }, [settings.lockEnabled]);
+
+  if (!ready || locked === null) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
+
+  if (locked) return <Lock biometric={settings.biometricEnabled} onUnlock={() => setLocked(false)} onUsePassword={onSignOut} />;
+
+
+  const openEdit = (tx: Transaction) => { setEditing(tx); setFormOpen(true); };
+  const openNew = () => { setEditing(null); setFormOpen(true); };
+
+  return (
+    <SafeAreaView style={s.root}>
+      <StatusBar style="dark" />
+      <View style={s.topbar}>
+        <Logo height={26} />
+      </View>
+      <Text style={s.header}>{TABS.find((t) => t.key === tab)!.title}</Text>
+      <View style={{ flex: 1 }}>
+        {tab === 'dashboard' && <Dashboard />}
+        {tab === 'lancamentos' && <Transactions onEdit={openEdit} />}
+        {tab === 'lembretes' && <Reminders onEdit={openEdit} />}
+        {tab === 'ajustes' && <SettingsScreen onSignOut={onSignOut} onWiped={onWiped} />}
+      </View>
+
+      {tab !== 'ajustes' && (
+        <Pressable style={({ pressed }) => [s.fab, pressed && { opacity: 0.8 }]} onPress={openNew} accessibilityLabel="Adicionar lançamento">
+          <Text style={s.fabText}>+</Text>
+        </Pressable>
+      )}
+
+      <View style={s.tabbar}>
+        {TABS.map((t) => (
+          <Pressable key={t.key} style={s.tab} onPress={() => setTab(t.key)}>
+            <Text style={{ fontSize: 20, opacity: tab === t.key ? 1 : 0.5 }}>{t.icon}</Text>
+            <Text style={[s.tabLabel, tab === t.key && { color: colors.primary, fontWeight: '700' }]}>{t.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <TxForm visible={formOpen} editing={editing} onClose={() => setFormOpen(false)} />
+    </SafeAreaView>
+  );
+}
+
+export default function App() {
+  const [consent, setConsent] = useState<boolean | null>(null);
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [freshLogin, setFreshLogin] = useState(false);
+
+  useEffect(() => {
+    getConsent().then((c) => setConsent(!!c));
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => {
+      if (isRecovering()) return; // aguarda a nova senha ser salva
+      setFreshLogin(isFreshInteractiveLogin()); // acabou de digitar a senha: não pede PIN/biometria
+      setSession(sess);
+    });
+    const off = onRecoveryFinished(() => supabase.auth.getSession().then(({ data }) => { setFreshLogin(isFreshInteractiveLogin()); setSession(data.session); }));
+    return () => { sub.subscription.unsubscribe(); off(); };
+  }, []);
+
+  useEffect(() => {
+    if (consent !== null && session !== undefined) SplashScreen.hideAsync().catch(() => {});
+  }, [consent, session]);
+
+  if (consent === null || session === undefined) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
+
+  if (!consent) return <Consent onAccept={async () => { await saveConsent(); setConsent(true); }} />;
+
+  if (!session) return <Auth />;
+
+  const signOut = async () => {
+    setFreshLogin(false);
+    await logout();
+  };
+
+  return (
+    <StoreProvider key={session.user.id} userId={session.user.id}>
+      <Main freshLogin={freshLogin} onSignOut={signOut} onWiped={() => { setFreshLogin(false); setConsent(false); setSession(null); }} />
+    </StoreProvider>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg, paddingTop: 36 },
+  topbar: { paddingHorizontal: 16, paddingVertical: 6 },
+  header: { fontSize: 22, fontWeight: '800', color: colors.text, paddingHorizontal: 16, paddingTop: 4 },
+  fab: {
+    position: 'absolute', right: 20, bottom: 84, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary,
+    alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },
+  },
+  fabText: { color: '#fff', fontSize: 30, marginTop: -2 },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: '#fff', paddingBottom: 8 },
+  tab: { flex: 1, alignItems: 'center', paddingTop: 8 },
+  tabLabel: { fontSize: 11, color: colors.muted, marginTop: 2 },
+});
