@@ -5,9 +5,10 @@ import { Card, Segmented, Stepper } from '../components/ui';
 import { useStore } from '../store';
 import { colors } from '../theme';
 import { Transaction } from '../types';
-import { brl, MONTHS, MONTHS_FULL } from '../utils';
+import { brl, MONTHS, MONTHS_FULL, num0 } from '../utils';
 
 type View_ = 'mensal' | 'anual';
+type Basis = 'previsto' | 'realizado';
 
 const sum = (txs: Transaction[], type: 'receita' | 'despesa', onlyPaid = false) =>
   txs.filter((t) => t.type === type && (!onlyPaid || t.paid)).reduce((a, t) => a + t.amount, 0);
@@ -18,8 +19,17 @@ export default function Dashboard() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [mode, setMode] = useState<View_>('mensal');
+  const [basis, setBasis] = useState<Basis>('previsto');
 
-  const yearTx = useMemo(() => transactions.filter((t) => t.dueDate.startsWith(String(year))), [transactions, year]);
+  /** Previsto: tudo pela data de vencimento. Realizado: só pago/recebido, pela data do pagamento (caixa). */
+  const base = useMemo(
+    () =>
+      basis === 'previsto'
+        ? transactions
+        : transactions.filter((t) => t.paid).map((t) => ({ ...t, dueDate: t.paidDate ?? t.dueDate })),
+    [transactions, basis],
+  );
+  const yearTx = useMemo(() => base.filter((t) => t.dueDate.startsWith(String(year))), [base, year]);
   const byMonth = useMemo(
     () =>
       MONTHS.map((label, i) => {
@@ -31,19 +41,32 @@ export default function Dashboard() {
   );
 
   const years = useMemo(() => {
-    const set = new Set(transactions.map((t) => Number(t.dueDate.slice(0, 4))));
+    const set = new Set(base.map((t) => Number(t.dueDate.slice(0, 4))));
     set.add(year);
     return [...set].sort().slice(-6).map((y) => {
-      const txs = transactions.filter((t) => t.dueDate.startsWith(String(y)));
+      const txs = base.filter((t) => t.dueDate.startsWith(String(y)));
       return { label: String(y), receita: sum(txs, 'receita'), despesa: sum(txs, 'despesa') };
     });
-  }, [transactions, year]);
+  }, [base, year]);
 
   const periodTx = mode === 'mensal' ? byMonth[month].txs : yearTx;
   const receita = sum(periodTx, 'receita');
   const despesa = sum(periodTx, 'despesa');
-  const recebido = sum(periodTx, 'receita', true);
-  const pago = sum(periodTx, 'despesa', true);
+  // pendências sempre olham o previsto do período
+  const prevKey = mode === 'mensal' ? `${year}-${String(month + 1).padStart(2, '0')}` : String(year);
+  const prevTx = transactions.filter((t) => t.dueDate.startsWith(prevKey));
+  const recebido = sum(prevTx, 'receita', true);
+  const pago = sum(prevTx, 'despesa', true);
+  const aReceber = sum(prevTx, 'receita') - recebido;
+  const aPagar = sum(prevTx, 'despesa') - pago;
+
+  // comparação com o período anterior
+  const prevPeriodKey = mode === 'mensal' ? (month === 0 ? `${year - 1}-12` : `${year}-${String(month).padStart(2, '0')}`) : String(year - 1);
+  const prevPeriod = base.filter((t) => t.dueDate.startsWith(prevPeriodKey));
+  const resultado = receita - despesa;
+  const resultadoAnterior = sum(prevPeriod, 'receita') - sum(prevPeriod, 'despesa');
+  const variacao = resultadoAnterior !== 0 ? ((resultado - resultadoAnterior) / Math.abs(resultadoAnterior)) * 100 : null;
+  const margem = receita > 0 ? (resultado / receita) * 100 : null;
 
   const categories = useMemo(() => {
     const map: Record<string, number> = {};
@@ -63,6 +86,15 @@ export default function Dashboard() {
           { value: 'anual', label: 'Anual' },
         ]}
       />
+      <View style={{ height: 8 }} />
+      <Segmented
+        value={basis}
+        onChange={setBasis}
+        options={[
+          { value: 'previsto', label: 'Previsto' },
+          { value: 'realizado', label: 'Realizado' },
+        ]}
+      />
       <View style={{ height: 12 }} />
       {mode === 'mensal' ? (
         <Stepper
@@ -76,30 +108,34 @@ export default function Dashboard() {
       <View style={{ height: 12 }} />
 
       <Card style={{ backgroundColor: colors.navy, borderColor: colors.navy }}>
-        <Text style={s.balanceLabel}>Saldo previsto {mode === 'mensal' ? 'do mês' : 'do ano'}</Text>
-        <Text style={s.balance}>{brl(receita - despesa)}</Text>
-        <Text style={s.balanceSub}>Saldo realizado: {brl(recebido - pago)}</Text>
+        <Text style={s.balanceLabel}>Resultado {basis} {mode === 'mensal' ? 'do mês' : 'do ano'}</Text>
+        <Text style={[s.balance, resultado < 0 && { color: '#FF9C9C' }]}>{brl(resultado)}</Text>
+        <Text style={s.balanceSub}>
+          {margem !== null ? `Margem ${margem.toFixed(0)}% das receitas` : 'Sem receitas no período'}
+          {variacao !== null ? ` · ${variacao >= 0 ? '▲' : '▼'} ${Math.abs(variacao).toFixed(0)}% vs ${mode === 'mensal' ? 'mês' : 'ano'} anterior` : ''}
+        </Text>
       </Card>
 
       <View style={s.row}>
         <Card style={s.half}>
           <Text style={s.kLabel}>Receitas</Text>
           <Text style={[s.kValue, { color: colors.receita }]}>{brl(receita)}</Text>
-          <Text style={s.kSub}>A receber: {brl(receita - recebido)}</Text>
+          <Text style={s.kSub}>A receber: {brl(aReceber)}</Text>
         </Card>
         <Card style={s.half}>
           <Text style={s.kLabel}>Despesas</Text>
           <Text style={[s.kValue, { color: colors.despesa }]}>{brl(despesa)}</Text>
-          <Text style={s.kSub}>A pagar: {brl(despesa - pago)}</Text>
+          <Text style={s.kSub}>A pagar: {brl(aPagar)}</Text>
         </Card>
       </View>
 
       <Card>
-        <Text style={s.cardTitle}>Receitas x Despesas — {year}</Text>
+        <Text style={s.cardTitle}>Receitas, despesas e resultado — {year}</Text>
         <Text style={s.hint}>Toque em um mês para ver o detalhe</Text>
         <BarChart
           data={byMonth.map((m) => ({ label: m.label.slice(0, 1), receita: m.receita, despesa: m.despesa }))}
           selected={mode === 'mensal' ? month : undefined}
+          showResult
           onSelect={(i) => {
             setMonth(i);
             setMode('mensal');
@@ -110,17 +146,20 @@ export default function Dashboard() {
           <Text style={s.legendText}>Receitas</Text>
           <View style={[s.dot, { backgroundColor: colors.despesa, marginLeft: 16 }]} />
           <Text style={s.legendText}>Despesas</Text>
+          <View style={[s.dot, { backgroundColor: colors.navy, marginLeft: 16 }]} />
+          <Text style={s.legendText}>Resultado</Text>
         </View>
       </Card>
 
       {mode === 'anual' && (
         <>
           <Card>
-            <Text style={s.cardTitle}>Consolidado mês a mês</Text>
+            <Text style={s.cardTitle}>Consolidado mês a mês (R$)</Text>
             <View style={[s.tr, s.th]}>
               <Text style={[s.td, { flex: 0.7 }]}>Mês</Text>
               <Text style={s.td}>Receitas</Text>
               <Text style={s.td}>Despesas</Text>
+              <Text style={s.td}>Resultado</Text>
               <Text style={s.td}>Acumulado</Text>
             </View>
             {byMonth.map((m, i) => {
@@ -128,16 +167,17 @@ export default function Dashboard() {
               return (
                 <View key={i} style={s.tr}>
                   <Text style={[s.td, { flex: 0.7, fontWeight: '600' }]}>{m.label}</Text>
-                  <Text style={[s.td, { color: colors.receita }]}>{brl(m.receita)}</Text>
-                  <Text style={[s.td, { color: colors.despesa }]}>{brl(m.despesa)}</Text>
-                  <Text style={[s.td, { color: acumulado >= 0 ? colors.text : colors.despesa }]}>{brl(acumulado)}</Text>
+                  <Text style={[s.td, { color: colors.receita }]}>{num0(m.receita)}</Text>
+                  <Text style={[s.td, { color: colors.despesa }]}>{num0(m.despesa)}</Text>
+                  <Text style={[s.td, { color: m.receita - m.despesa >= 0 ? colors.text : colors.despesa }]}>{num0(m.receita - m.despesa)}</Text>
+                  <Text style={[s.td, { color: acumulado >= 0 ? colors.text : colors.despesa }]}>{num0(acumulado)}</Text>
                 </View>
               );
             })}
           </Card>
           <Card>
             <Text style={s.cardTitle}>Comparativo anual</Text>
-            <BarChart data={years} selected={years.findIndex((y) => y.label === String(year))} onSelect={(i) => setYear(Number(years[i].label))} height={170} />
+            <BarChart showResult data={years} selected={years.findIndex((y) => y.label === String(year))} onSelect={(i) => setYear(Number(years[i].label))} height={170} />
           </Card>
         </>
       )}
@@ -180,7 +220,7 @@ const s = StyleSheet.create({
   legendText: { fontSize: 12, color: colors.muted },
   tr: { flexDirection: 'row', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.border },
   th: { borderBottomColor: colors.text },
-  td: { flex: 1, fontSize: 11, color: colors.text, textAlign: 'right' },
+  td: { flex: 1, fontSize: 10, color: colors.text, textAlign: 'right' },
   track: { height: 8, backgroundColor: '#EEF1F5', borderRadius: 4, marginTop: 4 },
   fill: { height: 8, backgroundColor: colors.despesa, borderRadius: 4 },
 });

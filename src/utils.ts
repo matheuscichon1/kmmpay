@@ -4,6 +4,9 @@ export const MONTHS_FULL = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', '
 export const brl = (v: number) =>
   'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
+/** Valor inteiro sem "R$", para tabelas estreitas: 12.345 */
+export const num0 = (v: number) => (v < 0 ? '-' : '') + Math.round(Math.abs(v)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
 export const brlShort = (v: number) => {
   const a = Math.abs(v);
   if (a >= 1_000_000) return (v / 1_000_000).toFixed(1).replace('.', ',') + 'M';
@@ -11,10 +14,13 @@ export const brlShort = (v: number) => {
   return v.toFixed(0);
 };
 
-/** Aceita "1.234,56", "1234.56", "1234" */
+/** Aceita "1.234,56", "1.150", "1234,5", "1234.56", "1234" (padrão brasileiro primeiro). */
 export function parseAmount(s: string): number {
-  const clean = s.replace(/[^\d,.-]/g, '');
-  const normalized = clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
+  const clean = s.replace(/[^\d,.]/g, '');
+  let normalized: string;
+  if (clean.includes(',')) normalized = clean.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(clean)) normalized = clean.replace(/\./g, ''); // "1.150" = mil cento e cinquenta
+  else normalized = clean;
   const n = parseFloat(normalized);
   return isNaN(n) ? 0 : Math.round(n * 100) / 100;
 }
