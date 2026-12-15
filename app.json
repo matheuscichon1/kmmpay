@@ -2,7 +2,7 @@
   "expo": {
     "name": "KMM Pay",
     "slug": "kmmpay",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "light",
@@ -26,7 +26,8 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
-      ]
+      ],
+      "versionCode": 2
     },
     "plugins": [
       [
@@ -55,6 +56,7 @@
     ],
     "platforms": [
       "android"
-    ]
+    ],
+    "scheme": "kmmpay"
   }
 }

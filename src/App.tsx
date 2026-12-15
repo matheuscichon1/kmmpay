@@ -1,3 +1,4 @@
+import { listenAuthLinks } from './deeplink';
 import { Icon, IconName } from './components/Icon';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -112,7 +113,8 @@ export default function App() {
       setSession(sess);
     });
     const off = onRecoveryFinished(() => supabase.auth.getSession().then(({ data }) => { setFreshLogin(isFreshInteractiveLogin()); setSession(data.session); }));
-    return () => { sub.subscription.unsubscribe(); off(); };
+    const offLinks = listenAuthLinks();
+    return () => { sub.subscription.unsubscribe(); off(); offLinks(); };
   }, []);
 
   useEffect(() => {

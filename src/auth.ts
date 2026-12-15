@@ -1,3 +1,4 @@
+import { AUTH_REDIRECT } from './deeplink';
 import * as SecureStore from 'expo-secure-store';
 import { supabase } from './supabase';
 
@@ -90,7 +91,7 @@ export async function signUp(name: string, email: string, password: string): Pro
   const err = validateName(name) ?? validateEmail(email);
   if (err) return { ok: false, error: err };
   if (!isStrongPassword(password, { name, email })) return { ok: false, error: 'A senha não atende aos requisitos de segurança.' };
-  const { data, error } = await supabase.auth.signUp({ email: normalizeEmail(email), password, options: { data: { name: name.trim() } } });
+  const { data, error } = await supabase.auth.signUp({ email: normalizeEmail(email), password, options: { data: { name: name.trim() }, emailRedirectTo: AUTH_REDIRECT } });
   if (error) return translate(error);
   return { ok: true, needsConfirmation: !data.session };
 }
@@ -101,7 +102,7 @@ export async function confirmSignUp(email: string, token: string): Promise<Resul
   return error ? translate(error) : { ok: true };
 }
 export async function resendSignUpCode(email: string): Promise<Result> {
-  const { error } = await supabase.auth.resend({ type: 'signup', email: normalizeEmail(email) });
+  const { error } = await supabase.auth.resend({ type: 'signup', email: normalizeEmail(email), options: { emailRedirectTo: AUTH_REDIRECT } });
   return error ? translate(error) : { ok: true };
 }
 
@@ -143,7 +144,7 @@ export function onRecoveryFinished(cb: () => void) {
 /* ---------- Esqueci a senha: código por e-mail ---------- */
 /** Envia o código de redefinição. Sempre responde ok (não revela se o e-mail tem conta). */
 export async function requestPasswordReset(email: string): Promise<Result> {
-  const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email));
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: AUTH_REDIRECT });
   if (error) {
     const t = translate(error);
     if (t.error.startsWith('Muitas') || t.error.startsWith('Sem conexão')) return t;

@@ -8,6 +8,14 @@ App Android (Expo / React Native) para controle financeiro pessoal.
 - **Contas a pagar / a receber**: agrupadas em vencidas, próximos 7 dias e futuras; marcar como pago com um toque.
 - **Notificações no aparelho**: lembrete N dias antes e no dia do vencimento (horário configurável) e resumo de contas vencidas. Funcionam offline (notificações locais agendadas).
 
+
+### URL de retorno dos e-mails (obrigatório)
+Em **Authentication › URL Configuration**:
+- **Site URL:** `kmmpay://auth`
+- **Redirect URLs:** adicione `kmmpay://**`
+
+Sem isso, o link do e-mail de confirmação abre `localhost:3000` no navegador.
+
 ## Segurança e LGPD
 - **Conta online (Supabase Auth, projeto `kmmpay`, região São Paulo)**: cadastro com nome, e-mail e senha forte; confirmação do e-mail por **código de 6 dígitos**; login; **esqueci a senha com código enviado por e-mail** e reenvio do código (espera de 60 s entre envios); troca de senha; sair; excluir conta.
 - Senha forte: 8+ caracteres, maiúscula, minúscula, número, especial, sem nome/e-mail/senhas comuns. Mensagens de erro genéricas (não revelam se o e-mail existe) e bloqueio progressivo após 5 erros.
