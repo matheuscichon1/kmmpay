@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme';
@@ -15,7 +16,7 @@ export default function PinPad({ value, onChange, length = 6, onBiometric }: { v
       <View style={s.grid}>
         {KEYS.map((k) => {
           if (k === 'bio' && !onBiometric) return <View key={k} style={s.key} />;
-          const label = k === 'del' ? '⌫' : k === 'bio' ? '👆' : k;
+          const label = k;
           return (
             <Pressable
               key={k}
@@ -23,7 +24,7 @@ export default function PinPad({ value, onChange, length = 6, onBiometric }: { v
               style={({ pressed }) => [s.key, pressed && { backgroundColor: '#DDE3EC' }]}
               onPress={() => (k === 'del' ? onChange(value.slice(0, -1)) : k === 'bio' ? onBiometric?.() : value.length < length && onChange(value + k))}
             >
-              <Text style={s.keyText}>{label}</Text>
+              {k === 'del' ? <Icon name="apagar" size={26} color="#16202D" /> : k === 'bio' ? <Icon name="digital" size={26} color="#3348C8" /> : <Text style={s.keyText}>{label}</Text>}
             </Pressable>
           );
         })}

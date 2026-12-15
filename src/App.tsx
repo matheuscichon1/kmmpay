@@ -1,3 +1,4 @@
+import { Icon, IconName } from './components/Icon';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
@@ -22,11 +23,11 @@ import { Transaction } from './types';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'dashboard' | 'lancamentos' | 'lembretes' | 'ajustes';
-const TABS: { key: Tab; label: string; icon: string; title: string }[] = [
-  { key: 'dashboard', label: 'Painel', icon: '📊', title: 'Dashboard' },
-  { key: 'lancamentos', label: 'Lançamentos', icon: '📋', title: 'Lançamentos' },
-  { key: 'lembretes', label: 'Contas', icon: '🔔', title: 'Contas a pagar e receber' },
-  { key: 'ajustes', label: 'Ajustes', icon: '⚙️', title: 'Ajustes' },
+const TABS: { key: Tab; label: string; icon: IconName; title: string }[] = [
+  { key: 'dashboard', label: 'Painel', icon: 'painel', title: 'Dashboard' },
+  { key: 'lancamentos', label: 'Lançamentos', icon: 'lancamentos', title: 'Lançamentos' },
+  { key: 'lembretes', label: 'Contas', icon: 'contas', title: 'Contas a pagar e receber' },
+  { key: 'ajustes', label: 'Ajustes', icon: 'ajustes', title: 'Ajustes' },
 ];
 const AUTO_LOCK_MS = 60_000; // bloqueia após 1 min em segundo plano
 
@@ -84,7 +85,9 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
       <View style={s.tabbar}>
         {TABS.map((t) => (
           <Pressable key={t.key} style={s.tab} onPress={() => setTab(t.key)}>
-            <Text style={{ fontSize: 20, opacity: tab === t.key ? 1 : 0.5 }}>{t.icon}</Text>
+            <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === t.key ? '#E4E9FF' : 'transparent' }}>
+              <Icon name={t.icon} size={22} color={tab === t.key ? colors.primary : colors.muted} />
+            </View>
             <Text style={[s.tabLabel, tab === t.key && { color: colors.primary, fontWeight: '700' }]}>{t.label}</Text>
           </Pressable>
         ))}

@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LogoIcon } from '../components/Logo';
@@ -56,7 +57,10 @@ export default function Lock({ onUnlock, biometric, onUsePassword }: { onUnlock:
       )}
       {bioOk && kind === 'pattern' && (
         <Pressable onPress={tryBio} style={s.bioBtn}>
-          <Text style={s.bioText}>{bio.face ? '🙂' : '👆'} Entrar com {biometricLabel(bio)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Icon name={bio.face ? 'rosto' : 'digital'} size={20} color={colors.primary} />
+            <Text style={s.bioText}>Entrar com {biometricLabel(bio)}</Text>
+          </View>
         </Pressable>
       )}
       <Pressable onPress={onUsePassword} style={{ marginTop: 20, padding: 8 }}>

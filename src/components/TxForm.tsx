@@ -211,13 +211,13 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         <Text style={s.label}>{type === 'receita' ? 'Pagador' : 'Favorecido'} (opcional)</Text>
         <TextInput style={s.input} value={counterparty} onChangeText={setCounterparty} maxLength={MAX_DESC} placeholder="Nome da pessoa ou empresa" />
 
-        <Text style={s.label}>CPF ou CNPJ (opcional) 🔒</Text>
+        <Text style={s.label}>CPF ou CNPJ (opcional)</Text>
         <TextInput style={[s.input, fieldErr.doc && s.inputErr]} value={doc} onChangeText={onDoc} keyboardType="number-pad" maxLength={18}
           placeholder="000.000.000-00" autoComplete="off" importantForAutofill="no"
           onBlur={() => setFieldErr((e) => ({ ...e, doc: validateDocument(doc) ?? undefined }))} />
         {!!fieldErr.doc && <Text style={s.fieldErr}>{fieldErr.doc}</Text>}
 
-        <Text style={s.label}>Chave Pix (opcional) 🔒</Text>
+        <Text style={s.label}>Chave Pix (opcional)</Text>
         <View style={s.chips}>
           {PIX_TYPES.map((p) => (
             <Pressable key={p.value} onPress={() => { setPixType(p.value); setPixKey(''); setSensDirty(true); setFieldErr((e) => ({ ...e, pix: undefined })); }}
@@ -232,7 +232,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
           placeholder={{ cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', email: 'nome@empresa.com', telefone: '(11) 91234-5678', aleatoria: '123e4567-e89b-...' }[pixType]}
           onBlur={() => setFieldErr((e) => ({ ...e, pix: validatePixKey(pixType, pixKey) ?? undefined }))} />
         {!!fieldErr.pix && <Text style={s.fieldErr}>{fieldErr.pix}</Text>}
-        <Text style={s.hint}>🔒 CPF/CNPJ e chave Pix são criptografados (AES-256) e exibidos mascarados.</Text>
+        <Text style={s.hint}>CPF/CNPJ e chave Pix são criptografados (AES-256) e exibidos mascarados.</Text>
 
         <View style={s.switchRow}>
           <Text style={s.switchLabel}>{type === 'receita' ? 'Já recebido' : 'Já pago'}</Text>

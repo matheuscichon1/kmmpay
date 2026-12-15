@@ -98,7 +98,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   const testNotification = async () => {
     if (Platform.OS === 'web') return Alert.alert('Notificações', 'Disponível apenas no celular (Android/iOS).');
     await Notifications.scheduleNotificationAsync({
-      content: { title: '🔔 Teste KMM Pay', body: 'As notificações estão funcionando!' },
+      content: { title: 'Teste KMM Pay', body: 'As notificações estão funcionando!' },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3, channelId: 'lembretes' },
     });
   };
