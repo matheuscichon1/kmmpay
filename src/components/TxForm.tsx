@@ -5,7 +5,7 @@ import { formatDocument, PIX_TYPES, PixKeyType, validateDocument, validatePixKey
 import { isValidISODate, MAX_AMOUNT, MAX_DESC, sanitizeText } from '../security';
 import { TxInput, useStore } from '../store';
 import { colors } from '../theme';
-import { CATEGORIES, Transaction, TxType } from '../types';
+import { Transaction, TxType } from '../types';
 import { formatDate, fromISODate, parseAmount, toISODate, todayISO } from '../utils';
 import { Button, Segmented } from './ui';
 
@@ -17,11 +17,14 @@ interface Props {
 }
 
 export default function TxForm({ visible, onClose, editing, defaultType = 'despesa' }: Props) {
-  const { add, update, remove, reveal } = useStore();
+  const { add, update, remove, reveal, categories, addCategory } = useStore();
+  const [newCat, setNewCat] = useState<string | null>(null);
+  const [catErr, setCatErr] = useState('');
+  const activeNames = (t: TxType) => categories.filter((c) => c.type === t && !c.archived).map((c) => c.name);
   const [type, setType] = useState<TxType>(defaultType);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState(CATEGORIES[defaultType][0]);
+  const [category, setCategory] = useState('');
   const [dueDate, setDueDate] = useState(todayISO());
   const [dateText, setDateText] = useState(formatDate(todayISO()));
   const [paid, setPaid] = useState(false);
@@ -41,7 +44,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     setType(t);
     setDescription(editing?.description ?? '');
     setAmount(editing ? editing.amount.toFixed(2).replace('.', ',') : '');
-    setCategory(editing?.category ?? CATEGORIES[t][0]);
+    setCategory(editing?.category ?? activeNames(t)[0] ?? '');
     const d = editing?.dueDate ?? todayISO();
     setDueDate(d);
     setDateText(formatDate(d));
@@ -49,6 +52,8 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     setRepeat('1');
     setError('');
     setCounterparty(editing?.counterparty ?? '');
+    setNewCat(null);
+    setCatErr('');
     setDoc('');
     setPixKey('');
     setPixType(editing?.pixKeyType ?? 'cpf');
@@ -72,7 +77,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
 
   const changeType = (t: TxType) => {
     setType(t);
-    if (!CATEGORIES[t].includes(category)) setCategory(CATEGORIES[t][0]);
+    if (!activeNames(t).includes(category)) setCategory(activeNames(t)[0] ?? '');
   };
 
   const onWebDate = (txt: string) => {
@@ -86,6 +91,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     const desc = sanitizeText(description);
     if (!desc) return setError('Informe uma descrição para identificar o lançamento.');
     if (value <= 0) return setError('Informe um valor maior que zero, por exemplo 150,00.');
+    if (!category) return setError('Escolha uma categoria. Você pode criar categorias em Ajustes › Categorias.');
     if (value > MAX_AMOUNT) return setError('Valor acima do limite permitido (R$ 999.999.999,99).');
     if (!isValidISODate(dueDate)) return setError('Informe uma data de vencimento válida, no formato DD/MM/AAAA.');
     const docErr = validateDocument(doc);
@@ -176,12 +182,31 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
 
         <Text style={s.label}>Categoria</Text>
         <View style={s.chips}>
-          {CATEGORIES[type].map((c) => (
+          {/* ativas + a atual (se estiver arquivada, continua visível na edição) */}
+          {[...new Set([...activeNames(type), ...(editing?.type === type && editing.category ? [editing.category] : [])])].map((c) => (
             <Pressable key={c} onPress={() => setCategory(c)} style={[s.chip, category === c && { backgroundColor: accent, borderColor: accent }]}>
               <Text style={[s.chipText, category === c && { color: '#fff' }]}>{c}</Text>
             </Pressable>
           ))}
+          {newCat === null && (
+            <Pressable onPress={() => { setNewCat(''); setCatErr(''); }} style={[s.chip, { borderStyle: 'dashed', borderColor: accent }]}>
+              <Text style={[s.chipText, { color: accent, fontWeight: '700' }]}>+ Nova</Text>
+            </Pressable>
+          )}
         </View>
+        {newCat !== null && (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+            <TextInput style={[s.input, { flex: 1 }]} value={newCat} onChangeText={(t) => { setNewCat(t); setCatErr(''); }} autoFocus maxLength={40} placeholder="Nome da categoria" />
+            <Pressable hitSlop={8} onPress={async () => {
+              const r = await addCategory(type, newCat);
+              if (!r.ok) return setCatErr(r.error);
+              setCategory(newCat.trim().replace(/\s+/g, ' '));
+              setNewCat(null);
+            }}><Text style={{ color: colors.primary, fontWeight: '700' }}>Criar</Text></Pressable>
+            <Pressable hitSlop={8} onPress={() => setNewCat(null)}><Text style={{ color: colors.muted }}>Cancelar</Text></Pressable>
+          </View>
+        )}
+        {!!catErr && <Text style={s.fieldErr}>{catErr}</Text>}
 
         <Text style={s.label}>{type === 'receita' ? 'Pagador' : 'Favorecido'} (opcional)</Text>
         <TextInput style={s.input} value={counterparty} onChangeText={setCounterparty} maxLength={MAX_DESC} placeholder="Nome da pessoa ou empresa" />

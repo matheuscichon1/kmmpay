@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { isEncrypted } from './crypto';
-import { CATEGORIES, Transaction } from './types';
+import { MAX_CATEGORY_NAME, Transaction } from './types';
 
 const PIN_KEY = 'kmmpay_pin_hash';
 const SALT_KEY = 'kmmpay_pin_salt';
@@ -133,7 +133,7 @@ export function validateTx(t: any): t is Transaction {
     (t.type === 'receita' || t.type === 'despesa') &&
     typeof t.description === 'string' && t.description.length > 0 && t.description.length <= MAX_DESC &&
     typeof t.amount === 'number' && isFinite(t.amount) && t.amount > 0 && t.amount <= MAX_AMOUNT &&
-    typeof t.category === 'string' && CATEGORIES[t.type as 'receita' | 'despesa'].includes(t.category) &&
+    typeof t.category === 'string' && t.category.trim().length > 0 && t.category.length <= MAX_CATEGORY_NAME &&
     typeof t.dueDate === 'string' && isValidISODate(t.dueDate) &&
     typeof t.paid === 'boolean' &&
     Array.isArray(t.notificationIds) &&

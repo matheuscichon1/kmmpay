@@ -14,7 +14,7 @@ const sum = (txs: Transaction[], type: 'receita' | 'despesa', onlyPaid = false) 
   txs.filter((t) => t.type === type && (!onlyPaid || t.paid)).reduce((a, t) => a + t.amount, 0);
 
 export default function Dashboard() {
-  const { transactions } = useStore();
+  const { transactions, settings } = useStore();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
@@ -74,6 +74,11 @@ export default function Dashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
   }, [periodTx]);
 
+  // Faturamento MEI: receitas do ano por competência (vencimento), independente do filtro
+  const faturamentoAno = sum(transactions.filter((t) => t.dueDate.startsWith(String(year))), 'receita');
+  const usoLimite = settings.meiLimit > 0 ? faturamentoAno / settings.meiLimit : 0;
+  const limiteCor = usoLimite >= 1 ? colors.despesa : usoLimite >= 0.8 ? colors.warn : colors.receita;
+
   let acumulado = 0;
 
   return (
@@ -128,6 +133,21 @@ export default function Dashboard() {
           <Text style={s.kSub}>A pagar: {brl(aPagar)}</Text>
         </Card>
       </View>
+
+      <Card>
+        <Text style={s.cardTitle}>Limite de faturamento MEI — {year}</Text>
+        <Text style={s.hint}>
+          {brl(faturamentoAno)} de {brl(settings.meiLimit)} ({(usoLimite * 100).toFixed(0)}%)
+        </Text>
+        <View style={s.track}>
+          <View style={[s.fill, { width: `${Math.min(100, usoLimite * 100)}%`, backgroundColor: limiteCor }]} />
+        </View>
+        {usoLimite >= 0.8 && (
+          <Text style={[s.hint, { color: limiteCor, marginTop: 6, marginBottom: 0 }]}>
+            {usoLimite >= 1 ? 'Limite ultrapassado: procure seu contador sobre o desenquadramento do MEI.' : 'Atenção: mais de 80% do limite anual utilizado.'}
+          </Text>
+        )}
+      </Card>
 
       <Card>
         <Text style={s.cardTitle}>Receitas, despesas e resultado — {year}</Text>

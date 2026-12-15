@@ -6,11 +6,29 @@ import { deleteAccount } from './auth';
 import { parseStoredTransactions, removePin } from './security';
 import { maskDocument, maskPixKey, normalizePixKey, onlyDigits } from './br';
 import { decrypt, destroyKey, encrypt } from './crypto';
-import { SensitiveInput, Settings, Transaction } from './types';
+import { sanitizeText } from './security';
+import { Category, DEFAULT_CATEGORIES, MAX_CATEGORY_NAME, SensitiveInput, Settings, Transaction, TxType } from './types';
 import { addMonths, todayISO, uid } from './utils';
 
 
-const DEFAULT_SETTINGS: Settings = { notificationsEnabled: true, daysBefore: 2, hour: 9, lockEnabled: false, biometricEnabled: false };
+const DEFAULT_SETTINGS: Settings = { notificationsEnabled: true, daysBefore: 2, hour: 9, lockEnabled: false, biometricEnabled: false, meiLimit: 81000 };
+
+const seedCategories = (): Category[] =>
+  (['receita', 'despesa'] as TxType[]).flatMap((type) => DEFAULT_CATEGORIES[type].map((name) => ({ id: uid(), name, type })));
+
+function parseCategories(raw: string | null): Category[] | null {
+  try {
+    const arr = raw ? JSON.parse(raw) : null;
+    if (!Array.isArray(arr)) return null;
+    return arr.filter(
+      (c) => c && typeof c.id === 'string' && (c.type === 'receita' || c.type === 'despesa') && typeof c.name === 'string' && c.name.trim() && c.name.length <= MAX_CATEGORY_NAME,
+    );
+  } catch {
+    return null;
+  }
+}
+
+export type CategoryResult = { ok: true } | { ok: false; error: string };
 
 export type TxInput = Omit<Transaction, 'id' | 'notificationIds' | 'createdAt' | 'documentEnc' | 'documentMask' | 'pixKeyEnc' | 'pixKeyMask'> & {
   /** undefined = manter o valor atual; '' = remover */
@@ -29,6 +47,12 @@ interface Store {
   wipeAll: () => Promise<void>;
   /** Decifra CPF/CNPJ e chave Pix de um lançamento (para editar/exportar). */
   reveal: (tx: Transaction) => Promise<SensitiveInput>;
+  categories: Category[];
+  addCategory: (type: TxType, name: string) => Promise<CategoryResult>;
+  renameCategory: (id: string, name: string) => Promise<CategoryResult>;
+  /** Exclui se não houver lançamentos; se houver, arquiva. */
+  removeCategory: (id: string) => Promise<'deleted' | 'archived'>;
+  restoreCategory: (id: string) => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -37,6 +61,14 @@ const Ctx = createContext<Store | null>(null);
 export function StoreProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const TX_KEY = `@kmmpay/${userId}/transactions`;
   const SETTINGS_KEY = `@kmmpay/${userId}/settings`;
+  const CAT_KEY = `@kmmpay/${userId}/categories`;
+  const [categories, setCategories] = useState<Category[]>([]);
+  const catRef = useRef<Category[]>([]);
+  const persistCats = async (cats: Category[]) => {
+    catRef.current = cats;
+    setCategories(cats);
+    await AsyncStorage.setItem(CAT_KEY, JSON.stringify(cats));
+  };
   const [ready, setReady] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -51,7 +83,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
 
   useEffect(() => {
     (async () => {
-      const [rawTx, rawS] = await Promise.all([AsyncStorage.getItem(TX_KEY), AsyncStorage.getItem(SETTINGS_KEY)]);
+      const [rawTx, rawS, rawC] = await Promise.all([AsyncStorage.getItem(TX_KEY), AsyncStorage.getItem(SETTINGS_KEY), AsyncStorage.getItem(CAT_KEY)]);
       let s: Settings = DEFAULT_SETTINGS;
       try {
         const p = rawS ? JSON.parse(rawS) : {};
@@ -61,11 +93,17 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
           hour: Number.isInteger(p.hour) && p.hour >= 0 && p.hour <= 23 ? p.hour : DEFAULT_SETTINGS.hour,
           lockEnabled: p.lockEnabled === true,
           biometricEnabled: p.biometricEnabled === true,
+          meiLimit: typeof p.meiLimit === 'number' && p.meiLimit > 0 && p.meiLimit < 10_000_000 ? p.meiLimit : DEFAULT_SETTINGS.meiLimit,
         };
       } catch {}
       settingsRef.current = s;
       setSettings(s);
       let txs: Transaction[] = parseStoredTransactions(rawTx);
+      let cats = parseCategories(rawC) ?? seedCategories();
+      // categorias usadas em lançamentos antigos que não estão no cadastro passam a existir
+      for (const t of txs)
+        if (!cats.some((c) => c.type === t.type && c.name === t.category)) cats = [...cats, { id: uid(), name: t.category, type: t.type }];
+      await persistCats(cats);
       if (s.notificationsEnabled) await requestPermission();
       try {
         txs = await rescheduleAll(txs, s);
@@ -176,8 +214,53 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     setSettings(DEFAULT_SETTINGS);
   };
 
+  /* ---------- Categorias ---------- */
+  const nameTaken = (type: TxType, name: string, exceptId?: string) =>
+    catRef.current.some((c) => c.type === type && c.id !== exceptId && c.name.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'));
+
+  const checkName = (type: TxType, raw: string, exceptId?: string): { name: string } | { error: string } => {
+    const name = sanitizeText(raw, MAX_CATEGORY_NAME).replace(/\s+/g, ' ');
+    if (name.length < 2) return { error: 'Informe um nome com pelo menos 2 caracteres.' };
+    if (nameTaken(type, name, exceptId)) return { error: `Já existe a categoria "${name}" em ${type === 'receita' ? 'receitas' : 'despesas'}.` };
+    return { name };
+  };
+
+  const addCategory = async (type: TxType, raw: string): Promise<CategoryResult> => {
+    const r = checkName(type, raw);
+    if ('error' in r) return { ok: false, error: r.error };
+    await persistCats([...catRef.current, { id: uid(), name: r.name, type }]);
+    return { ok: true };
+  };
+
+  const renameCategory = async (id: string, raw: string): Promise<CategoryResult> => {
+    const cat = catRef.current.find((c) => c.id === id);
+    if (!cat) return { ok: false, error: 'Categoria não encontrada.' };
+    const r = checkName(cat.type, raw, id);
+    if ('error' in r) return { ok: false, error: r.error };
+    await persistCats(catRef.current.map((c) => (c.id === id ? { ...c, name: r.name } : c)));
+    // lançamentos acompanham o novo nome
+    await persist(txRef.current.map((t) => (t.type === cat.type && t.category === cat.name ? { ...t, category: r.name } : t)));
+    return { ok: true };
+  };
+
+  const removeCategory = async (id: string): Promise<'deleted' | 'archived'> => {
+    const cat = catRef.current.find((c) => c.id === id);
+    if (!cat) return 'deleted';
+    const used = txRef.current.some((t) => t.type === cat.type && t.category === cat.name);
+    if (used) {
+      await persistCats(catRef.current.map((c) => (c.id === id ? { ...c, archived: true } : c)));
+      return 'archived';
+    }
+    await persistCats(catRef.current.filter((c) => c.id !== id));
+    return 'deleted';
+  };
+
+  const restoreCategory = async (id: string) => {
+    await persistCats(catRef.current.map((c) => (c.id === id ? { ...c, archived: false } : c)));
+  };
+
   return (
-    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll, reveal }}>
+    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll, reveal, categories, addCategory, renameCategory, removeCategory, restoreCategory }}>
       {children}
     </Ctx.Provider>
   );

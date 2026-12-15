@@ -2,7 +2,10 @@ import * as Notifications from 'expo-notifications';
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { getProfile } from '../auth';
+import CategoryManager from '../components/CategoryManager';
 import ChangePassword from '../components/ChangePassword';
+import { TextInput } from 'react-native';
+import { brl, parseAmount } from '../utils';
 import LockSetup from '../components/LockSetup';
 import { Button, Card } from '../components/ui';
 import { PRIVACY_POLICY, TERMS } from '../legal';
@@ -22,6 +25,9 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   const [consentAt, setConsentAt] = useState('');
   const [profile, setProfile] = useState<{ name: string; email: string } | null>(null);
   const [pwOpen, setPwOpen] = useState(false);
+  const [catOpen, setCatOpen] = useState(false);
+  const [limitText, setLimitText] = useState('');
+  const [limitErr, setLimitErr] = useState('');
 
   useEffect(() => {
     getLockKind().then(setKind);
@@ -107,6 +113,23 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <Pressable style={[s.link, { borderBottomWidth: 0 }]} onPress={onSignOut}><Text style={s.linkText}>Sair da conta</Text></Pressable>
       </Card>
 
+      <Text style={s.section}>Meu negócio (MEI)</Text>
+      <Card>
+        <Pressable style={s.link} onPress={() => setCatOpen(true)}><Text style={s.linkText}>Categorias de receitas e despesas</Text></Pressable>
+        <Text style={[s.title, { marginTop: 14 }]}>Limite anual de faturamento</Text>
+        <Text style={s.hint}>Atual: {brl(settings.meiLimit)}. Confira o valor vigente com seu contador.</Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+          <TextInput style={s.input} value={limitText} onChangeText={(t) => { setLimitText(t); setLimitErr(''); }} keyboardType="decimal-pad" placeholder="81.000,00" maxLength={14} />
+          <Pressable hitSlop={8} onPress={async () => {
+            const v = parseAmount(limitText);
+            if (v < 1000 || v > 9_999_999) return setLimitErr('Informe um valor entre R$ 1.000 e R$ 9.999.999.');
+            await saveSettings({ ...settings, meiLimit: v });
+            setLimitText('');
+          }}><Text style={s.linkText}>Salvar limite</Text></Pressable>
+        </View>
+        {!!limitErr && <Text style={{ color: colors.despesa, fontSize: 12, marginTop: 4 }}>{limitErr}</Text>}
+      </Card>
+
       <Text style={s.section}>Notificações</Text>
       <Card>
         <View style={s.switchRow}>
@@ -179,6 +202,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <Pressable style={[s.link, { borderBottomWidth: 0 }]} onPress={() => deleteAll(true)}><Text style={[s.linkText, { color: colors.despesa }]}>Revogar consentimento</Text></Pressable>
       </Card>
 
+      <CategoryManager visible={catOpen} onClose={() => setCatOpen(false)} />
       <ChangePassword visible={pwOpen} onClose={() => setPwOpen(false)} />
       {setupKind && <LockSetup kind={setupKind} visible onDone={onLockSaved} onCancel={() => setSetupKind(null)} />}
       <Modal visible={!!doc} animationType="slide" onRequestClose={() => setDoc(null)}>
@@ -202,5 +226,6 @@ const s = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 13 },
   section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 24, marginBottom: 8 },
   link: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
+  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: '#fff', color: colors.text },
   linkText: { fontSize: 15, color: colors.primary, fontWeight: '600' },
 });
