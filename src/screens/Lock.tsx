@@ -7,7 +7,7 @@ import { authenticateBiometric, biometricLabel, biometricTypes, getLockKind, Loc
 import { colors } from '../theme';
 
 /** Tela de desbloqueio: PIN ou padrão, com atalho para rosto/digital. */
-export default function Lock({ onUnlock, biometric }: { onUnlock: () => void; biometric: boolean }) {
+export default function Lock({ onUnlock, biometric, onUsePassword }: { onUnlock: () => void; biometric: boolean; onUsePassword: () => void }) {
   const [kind, setKind] = useState<LockKind | null>(null);
   const [pin, setPin] = useState('');
   const [msg, setMsg] = useState('');
@@ -59,6 +59,9 @@ export default function Lock({ onUnlock, biometric }: { onUnlock: () => void; bi
           <Text style={s.bioText}>{bio.face ? '🙂' : '👆'} Entrar com {biometricLabel(bio)}</Text>
         </Pressable>
       )}
+      <Pressable onPress={onUsePassword} style={{ marginTop: 20, padding: 8 }}>
+        <Text style={{ color: colors.muted }}>Entrar com e-mail e senha</Text>
+      </Pressable>
     </View>
   );
 }

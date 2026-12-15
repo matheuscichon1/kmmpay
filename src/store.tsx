@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import * as Notifications from 'expo-notifications';
 import { cancelIds, requestPermission, rescheduleAll, scheduleForTransaction } from './notifications';
+import { deleteAccount } from './auth';
 import { parseStoredTransactions, removePin } from './security';
 import { Settings, Transaction } from './types';
 import { addMonths, todayISO, uid } from './utils';
@@ -114,11 +115,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await persist(await rescheduleAll(txRef.current, s));
   };
 
-  /** Direito de eliminação (LGPD art. 18, VI): apaga dados, PIN, consentimento e lembretes. */
+  /** Direito de eliminação (LGPD art. 18, VI): apaga conta, dados, PIN, consentimento e lembretes. */
   const wipeAll = async () => {
     await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
     await AsyncStorage.clear();
     await removePin();
+    await deleteAccount();
     txRef.current = [];
     settingsRef.current = DEFAULT_SETTINGS;
     setTransactions([]);

@@ -8,7 +8,7 @@ const PIN_KEY = 'kmmpay_pin_hash';
 const SALT_KEY = 'kmmpay_pin_salt';
 const ATTEMPTS_KEY = 'kmmpay_pin_attempts';
 export const CONSENT_KEY = '@kmmpay/consent';
-export const CONSENT_VERSION = '1.0';
+export const CONSENT_VERSION = '1.1'; // alterar exige novo aceite
 
 export const MAX_AMOUNT = 999_999_999.99;
 export const MAX_DESC = 80;

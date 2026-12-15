@@ -2,9 +2,11 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { getAccount, hasValidSession, logout } from './auth';
 import { Logo } from './components/Logo';
 import TxForm from './components/TxForm';
 import { getConsent, hasPin, saveConsent } from './security';
+import Auth from './screens/Auth';
 import Consent from './screens/Consent';
 import Dashboard from './screens/Dashboard';
 import Lock from './screens/Lock';
@@ -29,6 +31,7 @@ const AUTO_LOCK_MS = 60_000; // bloqueia após 1 min em segundo plano
 function Main() {
   const { ready, settings } = useStore();
   const [consent, setConsent] = useState<boolean | null>(null);
+  const [auth, setAuth] = useState<{ hasAccount: boolean; session: boolean } | null>(null);
   const [locked, setLocked] = useState(true);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [formOpen, setFormOpen] = useState(false);
@@ -37,7 +40,10 @@ function Main() {
 
   useEffect(() => {
     getConsent().then((c) => setConsent(!!c));
+    refreshAuth();
   }, []);
+
+  const refreshAuth = async () => setAuth({ hasAccount: !!(await getAccount()), session: await hasValidSession() });
 
   // Desbloqueio inicial: só exige PIN se o bloqueio estiver ativo e houver PIN cadastrado
   useEffect(() => {
@@ -55,10 +61,10 @@ function Main() {
   }, [settings.lockEnabled]);
 
   useEffect(() => {
-    if (ready && consent !== null) SplashScreen.hideAsync().catch(() => {});
-  }, [ready, consent]);
+    if (ready && consent !== null && auth) SplashScreen.hideAsync().catch(() => {});
+  }, [ready, consent, auth]);
 
-  if (!ready || consent === null) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
+  if (!ready || consent === null || !auth) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
 
   if (!consent)
     return (
@@ -70,7 +76,35 @@ function Main() {
       />
     );
 
-  if (locked) return <Lock biometric={settings.biometricEnabled} onUnlock={() => setLocked(false)} />;
+  // Sem sessão: cadastro (primeiro acesso) ou login com e-mail e senha
+  if (!auth.session)
+    return (
+      <Auth
+        hasAccount={auth.hasAccount}
+        onAuthenticated={async () => {
+          setLocked(false); // acabou de digitar a senha: não pede PIN/biometria de novo
+          await refreshAuth();
+        }}
+      />
+    );
+
+  if (locked)
+    return (
+      <Lock
+        biometric={settings.biometricEnabled}
+        onUnlock={() => setLocked(false)}
+        onUsePassword={async () => {
+          await logout();
+          await refreshAuth();
+        }}
+      />
+    );
+
+  const signOut = async () => {
+    await logout();
+    setTab('dashboard');
+    await refreshAuth();
+  };
 
   const openEdit = (tx: Transaction) => { setEditing(tx); setFormOpen(true); };
   const openNew = () => { setEditing(null); setFormOpen(true); };
@@ -86,7 +120,7 @@ function Main() {
         {tab === 'dashboard' && <Dashboard />}
         {tab === 'lancamentos' && <Transactions onEdit={openEdit} />}
         {tab === 'lembretes' && <Reminders onEdit={openEdit} />}
-        {tab === 'ajustes' && <SettingsScreen onWiped={() => setConsent(false)} />}
+        {tab === 'ajustes' && <SettingsScreen onSignOut={signOut} onWiped={async () => { setConsent(false); await refreshAuth(); }} />}
       </View>
 
       {tab !== 'ajustes' && (

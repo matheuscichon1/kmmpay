@@ -1,6 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { getProfile } from '../auth';
+import ChangePassword from '../components/ChangePassword';
 import LockSetup from '../components/LockSetup';
 import { Button, Card } from '../components/ui';
 import { PRIVACY_POLICY, TERMS } from '../legal';
@@ -11,16 +13,19 @@ import { colors } from '../theme';
 const DAYS = [0, 1, 2, 3, 5, 7];
 const HOURS = [7, 8, 9, 10, 12, 18, 20];
 
-export default function SettingsScreen({ onWiped }: { onWiped: () => void }) {
+export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => void; onSignOut: () => void }) {
   const { settings, saveSettings, transactions, wipeAll } = useStore();
   const [kind, setKind] = useState<LockKind | null>(null);
   const [setupKind, setSetupKind] = useState<LockKind | null>(null);
   const [bio, setBio] = useState({ face: false, finger: false });
   const [doc, setDoc] = useState<string | null>(null);
   const [consentAt, setConsentAt] = useState('');
+  const [profile, setProfile] = useState<{ name: string; email: string } | null>(null);
+  const [pwOpen, setPwOpen] = useState(false);
 
   useEffect(() => {
     getLockKind().then(setKind);
+    getProfile().then(setProfile);
     biometricTypes().then(setBio);
     getConsent().then((c) => c && setConsentAt(new Date(c.acceptedAt).toLocaleString('pt-BR')));
   }, []);
@@ -59,7 +64,7 @@ export default function SettingsScreen({ onWiped }: { onWiped: () => void }) {
   const deleteAll = (revoke: boolean) =>
     Alert.alert(
       revoke ? 'Revogar consentimento' : 'Excluir todos os dados',
-      `Isso apaga definitivamente ${transactions.length} lançamento(s), ajustes, PIN/padrão e lembretes deste aparelho. Não é possível desfazer.`,
+      `Isso apaga definitivamente ${transactions.length} lançamento(s), sua conta, ajustes, PIN/padrão e lembretes deste aparelho. Não é possível desfazer.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: revoke ? 'Revogar e excluir dados' : 'Excluir todos os dados', style: 'destructive', onPress: async () => { await wipeAll(); onWiped(); } },
@@ -83,6 +88,15 @@ export default function SettingsScreen({ onWiped }: { onWiped: () => void }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
+      <Text style={[s.section, { marginTop: 0 }]}>Conta</Text>
+      <Card>
+        <Text style={s.title}>{profile?.name}</Text>
+        <Text style={s.hint}>{profile?.email}</Text>
+        <Pressable style={s.link} onPress={() => setPwOpen(true)}><Text style={s.linkText}>Alterar senha</Text></Pressable>
+        <Pressable style={[s.link, { borderBottomWidth: 0 }]} onPress={onSignOut}><Text style={s.linkText}>Sair da conta</Text></Pressable>
+      </Card>
+
+      <Text style={s.section}>Notificações</Text>
       <Card>
         <View style={s.switchRow}>
           <View style={{ flex: 1 }}>
@@ -154,6 +168,7 @@ export default function SettingsScreen({ onWiped }: { onWiped: () => void }) {
         <Pressable style={[s.link, { borderBottomWidth: 0 }]} onPress={() => deleteAll(true)}><Text style={[s.linkText, { color: colors.despesa }]}>Revogar consentimento</Text></Pressable>
       </Card>
 
+      <ChangePassword visible={pwOpen} onClose={() => setPwOpen(false)} />
       {setupKind && <LockSetup kind={setupKind} visible onDone={onLockSaved} onCancel={() => setSetupKind(null)} />}
       <Modal visible={!!doc} animationType="slide" onRequestClose={() => setDoc(null)}>
         <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 48 }}>
