@@ -7,8 +7,7 @@ import { parseStoredTransactions, removePin } from './security';
 import { Settings, Transaction } from './types';
 import { addMonths, todayISO, uid } from './utils';
 
-const TX_KEY = '@kmmpay/transactions';
-const SETTINGS_KEY = '@kmmpay/settings';
+
 const DEFAULT_SETTINGS: Settings = { notificationsEnabled: true, daysBefore: 2, hour: 9, lockEnabled: false, biometricEnabled: false };
 
 export type TxInput = Omit<Transaction, 'id' | 'notificationIds' | 'createdAt'>;
@@ -27,7 +26,10 @@ interface Store {
 
 const Ctx = createContext<Store | null>(null);
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
+/** Dados separados por usuário no aparelho. */
+export function StoreProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
+  const TX_KEY = `@kmmpay/${userId}/transactions`;
+  const SETTINGS_KEY = `@kmmpay/${userId}/settings`;
   const [ready, setReady] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -64,7 +66,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await persist(txs);
       setReady(true);
     })();
-  }, [persist]);
+  }, [persist, TX_KEY, SETTINGS_KEY]);
 
   const add = async (input: TxInput, repeatMonths = 1) => {
     const created: Transaction[] = [];
@@ -117,10 +119,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /** Direito de eliminação (LGPD art. 18, VI): apaga conta, dados, PIN, consentimento e lembretes. */
   const wipeAll = async () => {
+    await deleteAccount(); // primeiro no servidor; se falhar, nada é apagado localmente
     await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
     await AsyncStorage.clear();
     await removePin();
-    await deleteAccount();
     txRef.current = [];
     settingsRef.current = DEFAULT_SETTINGS;
     setTransactions([]);

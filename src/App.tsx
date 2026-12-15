@@ -2,7 +2,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
-import { getAccount, hasValidSession, logout } from './auth';
+import type { Session } from '@supabase/supabase-js';
+import { isFreshInteractiveLogin, isRecovering, logout, onRecoveryFinished } from './auth';
+import { supabase } from './supabase';
 import { Logo } from './components/Logo';
 import TxForm from './components/TxForm';
 import { getConsent, hasPin, saveConsent } from './security';
@@ -28,27 +30,18 @@ const TABS: { key: Tab; label: string; icon: string; title: string }[] = [
 ];
 const AUTO_LOCK_MS = 60_000; // bloqueia após 1 min em segundo plano
 
-function Main() {
+function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWiped: () => void; freshLogin: boolean }) {
   const { ready, settings } = useStore();
-  const [consent, setConsent] = useState<boolean | null>(null);
-  const [auth, setAuth] = useState<{ hasAccount: boolean; session: boolean } | null>(null);
-  const [locked, setLocked] = useState(true);
+  const [locked, setLocked] = useState<boolean | null>(null); // null = ainda verificando
   const [tab, setTab] = useState<Tab>('dashboard');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const bgAt = useRef(0);
 
-  useEffect(() => {
-    getConsent().then((c) => setConsent(!!c));
-    refreshAuth();
-  }, []);
-
-  const refreshAuth = async () => setAuth({ hasAccount: !!(await getAccount()), session: await hasValidSession() });
-
   // Desbloqueio inicial: só exige PIN se o bloqueio estiver ativo e houver PIN cadastrado
   useEffect(() => {
     if (!ready) return;
-    (async () => setLocked(settings.lockEnabled && (await hasPin())))();
+    (async () => setLocked(!freshLogin && settings.lockEnabled && (await hasPin())))();
   }, [ready]);
 
   // Bloqueio automático ao voltar do segundo plano
@@ -60,51 +53,10 @@ function Main() {
     return () => sub.remove();
   }, [settings.lockEnabled]);
 
-  useEffect(() => {
-    if (ready && consent !== null && auth) SplashScreen.hideAsync().catch(() => {});
-  }, [ready, consent, auth]);
+  if (!ready || locked === null) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
 
-  if (!ready || consent === null || !auth) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
+  if (locked) return <Lock biometric={settings.biometricEnabled} onUnlock={() => setLocked(false)} onUsePassword={onSignOut} />;
 
-  if (!consent)
-    return (
-      <Consent
-        onAccept={async () => {
-          await saveConsent();
-          setConsent(true);
-        }}
-      />
-    );
-
-  // Sem sessão: cadastro (primeiro acesso) ou login com e-mail e senha
-  if (!auth.session)
-    return (
-      <Auth
-        hasAccount={auth.hasAccount}
-        onAuthenticated={async () => {
-          setLocked(false); // acabou de digitar a senha: não pede PIN/biometria de novo
-          await refreshAuth();
-        }}
-      />
-    );
-
-  if (locked)
-    return (
-      <Lock
-        biometric={settings.biometricEnabled}
-        onUnlock={() => setLocked(false)}
-        onUsePassword={async () => {
-          await logout();
-          await refreshAuth();
-        }}
-      />
-    );
-
-  const signOut = async () => {
-    await logout();
-    setTab('dashboard');
-    await refreshAuth();
-  };
 
   const openEdit = (tx: Transaction) => { setEditing(tx); setFormOpen(true); };
   const openNew = () => { setEditing(null); setFormOpen(true); };
@@ -120,7 +72,7 @@ function Main() {
         {tab === 'dashboard' && <Dashboard />}
         {tab === 'lancamentos' && <Transactions onEdit={openEdit} />}
         {tab === 'lembretes' && <Reminders onEdit={openEdit} />}
-        {tab === 'ajustes' && <SettingsScreen onSignOut={signOut} onWiped={async () => { setConsent(false); await refreshAuth(); }} />}
+        {tab === 'ajustes' && <SettingsScreen onSignOut={onSignOut} onWiped={onWiped} />}
       </View>
 
       {tab !== 'ajustes' && (
@@ -144,9 +96,40 @@ function Main() {
 }
 
 export default function App() {
+  const [consent, setConsent] = useState<boolean | null>(null);
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [freshLogin, setFreshLogin] = useState(false);
+
+  useEffect(() => {
+    getConsent().then((c) => setConsent(!!c));
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => {
+      if (isRecovering()) return; // aguarda a nova senha ser salva
+      setFreshLogin(isFreshInteractiveLogin()); // acabou de digitar a senha: não pede PIN/biometria
+      setSession(sess);
+    });
+    const off = onRecoveryFinished(() => supabase.auth.getSession().then(({ data }) => { setFreshLogin(isFreshInteractiveLogin()); setSession(data.session); }));
+    return () => { sub.subscription.unsubscribe(); off(); };
+  }, []);
+
+  useEffect(() => {
+    if (consent !== null && session !== undefined) SplashScreen.hideAsync().catch(() => {});
+  }, [consent, session]);
+
+  if (consent === null || session === undefined) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
+
+  if (!consent) return <Consent onAccept={async () => { await saveConsent(); setConsent(true); }} />;
+
+  if (!session) return <Auth />;
+
+  const signOut = async () => {
+    setFreshLogin(false);
+    await logout();
+  };
+
   return (
-    <StoreProvider>
-      <Main />
+    <StoreProvider key={session.user.id} userId={session.user.id}>
+      <Main freshLogin={freshLogin} onSignOut={signOut} onWiped={() => { setFreshLogin(false); setConsent(false); setSession(null); }} />
     </StoreProvider>
   );
 }

@@ -1,34 +1,17 @@
-import { pbkdf2Async } from '@noble/hashes/pbkdf2.js';
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
+import { supabase } from './supabase';
 
 /**
- * Conta local (sem servidor). Senha guardada como PBKDF2-SHA256 + salt aleatório
- * no armazenamento seguro do Android (Keystore). Nunca é salva em texto puro.
+ * Autenticação com Supabase Auth (projeto kmmpay):
+ * cadastro com confirmação por código no e-mail, login com senha,
+ * redefinição de senha por código enviado ao e-mail.
  */
-const ACCOUNT_KEY = 'kmmpay_account';
-const SESSION_KEY = 'kmmpay_session';
-const LOGIN_ATTEMPTS_KEY = 'kmmpay_login_attempts';
-const ITERATIONS = 60_000;
-const SESSION_DAYS = 30;
 
-export interface Account {
-  name: string;
-  email: string;
-  hash: string;
-  salt: string;
-  iterations: number;
-  recoveryHash: string;
-  recoverySalt: string;
-  createdAt: string;
-  passwordChangedAt: string;
-}
-
-/* ---------- Validações ---------- */
+/* ---------- Validações (as mesmas regras são exigidas no servidor) ---------- */
 export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 const COMMON = ['123456', 'senha', 'password', 'qwerty', 'abc123', 'admin', '111111', 'mudar', 'brasil', 'kmmpay'];
+export const OTP_LENGTH = 6;
+export const RESEND_COOLDOWN_S = 60;
 
 export const normalizeEmail = (e: string) => e.trim().toLowerCase();
 
@@ -39,10 +22,8 @@ export function validateName(n: string): string | null {
   if (!/^[\p{L}\s'.-]+$/u.test(v)) return 'Use apenas letras no nome.';
   return null;
 }
-
-export function validateEmail(e: string): string | null {
-  return EMAIL_RE.test(normalizeEmail(e)) ? null : 'Informe um e-mail válido, por exemplo nome@empresa.com.';
-}
+export const validateEmail = (e: string) => (EMAIL_RE.test(normalizeEmail(e)) ? null : 'Informe um e-mail válido, por exemplo nome@empresa.com.');
+export const validateOtp = (c: string) => (new RegExp(`^\\d{${OTP_LENGTH}}$`).test(c) ? null : `Digite o código de ${OTP_LENGTH} dígitos enviado ao seu e-mail.`);
 
 export interface PasswordCheck { label: string; ok: boolean }
 export function passwordChecks(pw: string, ctx: { name?: string; email?: string } = {}): PasswordCheck[] {
@@ -50,7 +31,7 @@ export function passwordChecks(pw: string, ctx: { name?: string; email?: string 
   const user = (ctx.email ?? '').split('@')[0].toLowerCase();
   const firstName = (ctx.name ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
   return [
-    { label: 'Mínimo de 8 caracteres', ok: pw.length >= 8 && pw.length <= 128 },
+    { label: 'Mínimo de 8 caracteres', ok: pw.length >= 8 && pw.length <= 72 },
     { label: 'Uma letra maiúscula', ok: /[A-Z]/.test(pw) },
     { label: 'Uma letra minúscula', ok: /[a-z]/.test(pw) },
     { label: 'Um número', ok: /\d/.test(pw) },
@@ -67,151 +48,161 @@ export const passwordStrength = (pw: string, ctx = {}) => {
 };
 export const isStrongPassword = (pw: string, ctx = {}) => passwordChecks(pw, ctx).every((c) => c.ok);
 
-/* ---------- Hash ---------- */
-async function derive(secret: string, salt: string, iterations = ITERATIONS) {
-  const out = await pbkdf2Async(sha256, utf8ToBytes(secret), utf8ToBytes(salt), { c: iterations, dkLen: 32, asyncTick: 20 });
-  return bytesToHex(out);
-}
-/** Comparação em tempo constante. */
-function safeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
-}
-const newSalt = () => bytesToHex(Crypto.getRandomBytes(16));
+/* ---------- Mensagens de erro em português (sem revelar se o e-mail existe) ---------- */
+export type Result<T = {}> = ({ ok: true } & T) | { ok: false; error: string; code?: string };
 
-/** Código de recuperação no formato XXXX-XXXX-XXXX (sem caracteres ambíguos). */
-function newRecoveryCode() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = Crypto.getRandomBytes(12);
-  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
-  return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
-}
-const normCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-/* ---------- Conta ---------- */
-export async function getAccount(): Promise<Account | null> {
-  const raw = await SecureStore.getItemAsync(ACCOUNT_KEY);
-  return raw ? (JSON.parse(raw) as Account) : null;
-}
-export async function getProfile() {
-  const a = await getAccount();
-  return a ? { name: a.name, email: a.email, createdAt: a.createdAt } : null;
+function translate(err: any): { ok: false; error: string; code?: string } {
+  const code: string = err?.code ?? '';
+  const msg: string = (err?.message ?? '').toLowerCase();
+  if (code === 'email_not_confirmed' || msg.includes('email not confirmed')) return { ok: false, code: 'email_not_confirmed', error: 'Confirme seu e-mail com o código que enviamos.' };
+  if (code === 'invalid_credentials' || msg.includes('invalid login')) return { ok: false, error: 'E-mail ou senha incorretos.' };
+  if (code === 'otp_expired' || msg.includes('expired') || msg.includes('invalid otp') || msg.includes('token has expired')) return { ok: false, error: 'Código inválido ou expirado. Peça um novo código.' };
+  if (code === 'weak_password' || msg.includes('password')) return { ok: false, error: 'A senha não atende aos requisitos de segurança.' };
+  if (code === 'same_password') return { ok: false, error: 'A nova senha deve ser diferente da atual.' };
+  if (code.includes('rate_limit') || msg.includes('rate limit') || msg.includes('security purposes')) return { ok: false, error: 'Muitas solicitações. Aguarde alguns minutos e tente novamente.' };
+  if (msg.includes('network') || msg.includes('fetch')) return { ok: false, error: 'Sem conexão com a internet. Verifique e tente novamente.' };
+  return { ok: false, error: 'Não foi possível concluir agora. Tente novamente em instantes.' };
 }
 
-/** Cria a conta e devolve o código de recuperação (exibido uma única vez). */
-export async function register(name: string, email: string, password: string): Promise<string> {
-  const err = validateName(name) ?? validateEmail(email);
-  if (err) throw new Error(err);
-  if (!isStrongPassword(password, { name, email })) throw new Error('A senha não atende aos requisitos de segurança.');
-  const salt = newSalt();
-  const recovery = newRecoveryCode();
-  const recoverySalt = newSalt();
-  const now = new Date().toISOString();
-  const acc: Account = {
-    name: name.trim(),
-    email: normalizeEmail(email),
-    salt,
-    iterations: ITERATIONS,
-    hash: await derive(password, salt),
-    recoverySalt,
-    recoveryHash: await derive(normCode(recovery), recoverySalt),
-    createdAt: now,
-    passwordChangedAt: now,
-  };
-  await SecureStore.setItemAsync(ACCOUNT_KEY, JSON.stringify(acc));
-  await startSession();
-  return recovery;
-}
-
-/* ---------- Tentativas (bloqueio progressivo) ---------- */
+/* ---------- Bloqueio local progressivo (além do limite do servidor) ---------- */
+const ATTEMPTS_KEY = 'kmmpay_login_attempts';
 interface Attempts { count: number; lockedUntil: number }
 async function getAttempts(): Promise<Attempts> {
-  const raw = await SecureStore.getItemAsync(LOGIN_ATTEMPTS_KEY);
+  const raw = await SecureStore.getItemAsync(ATTEMPTS_KEY);
   return raw ? JSON.parse(raw) : { count: 0, lockedUntil: 0 };
 }
 async function failAttempt(): Promise<Attempts> {
   const a = await getAttempts();
   const count = a.count + 1;
-  // após 5 erros: 1 min, 2 min, 4 min... até 1h
   const lockedUntil = count >= 5 ? Date.now() + Math.min(60, 2 ** (count - 5)) * 60_000 : 0;
   const next = { count, lockedUntil };
-  await SecureStore.setItemAsync(LOGIN_ATTEMPTS_KEY, JSON.stringify(next));
+  await SecureStore.setItemAsync(ATTEMPTS_KEY, JSON.stringify(next));
   return next;
 }
-
-export type LoginResult = { ok: true } | { ok: false; error: string };
-
-export async function login(email: string, password: string): Promise<LoginResult> {
+async function lockedMessage(): Promise<string | null> {
   const a = await getAttempts();
-  if (a.lockedUntil > Date.now()) return { ok: false, error: `Muitas tentativas. Tente novamente em ${Math.ceil((a.lockedUntil - Date.now()) / 60000)} min.` };
-  const acc = await getAccount();
-  // mensagem genérica: não revela se o e-mail existe
-  const generic = 'E-mail ou senha incorretos.';
-  const valid = !!acc && normalizeEmail(email) === acc.email && safeEqual(await derive(password, acc.salt, acc.iterations), acc.hash);
-  if (!valid) {
-    const n = await failAttempt();
-    if (n.lockedUntil) return { ok: false, error: `Muitas tentativas. Acesso bloqueado por ${Math.ceil((n.lockedUntil - Date.now()) / 60000)} min.` };
-    return { ok: false, error: `${generic} ${5 - n.count} tentativa(s) antes do bloqueio temporário.` };
+  return a.lockedUntil > Date.now() ? `Muitas tentativas. Tente novamente em ${Math.ceil((a.lockedUntil - Date.now()) / 60000)} min.` : null;
+}
+
+/* ---------- Cadastro ---------- */
+/** Cria a conta. Se a confirmação de e-mail estiver ativa, retorna needsConfirmation. */
+export async function signUp(name: string, email: string, password: string): Promise<Result<{ needsConfirmation: boolean }>> {
+  const err = validateName(name) ?? validateEmail(email);
+  if (err) return { ok: false, error: err };
+  if (!isStrongPassword(password, { name, email })) return { ok: false, error: 'A senha não atende aos requisitos de segurança.' };
+  const { data, error } = await supabase.auth.signUp({ email: normalizeEmail(email), password, options: { data: { name: name.trim() } } });
+  if (error) return translate(error);
+  return { ok: true, needsConfirmation: !data.session };
+}
+
+export async function confirmSignUp(email: string, token: string): Promise<Result> {
+  markInteractive();
+  const { error } = await supabase.auth.verifyOtp({ email: normalizeEmail(email), token, type: 'signup' });
+  return error ? translate(error) : { ok: true };
+}
+export async function resendSignUpCode(email: string): Promise<Result> {
+  const { error } = await supabase.auth.resend({ type: 'signup', email: normalizeEmail(email) });
+  return error ? translate(error) : { ok: true };
+}
+
+/* ---------- Login ---------- */
+export async function login(email: string, password: string): Promise<Result> {
+  const locked = await lockedMessage();
+  if (locked) return { ok: false, error: locked };
+  markInteractive();
+  const { error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password });
+  if (error) {
+    const t = translate(error);
+    if (t.code === 'email_not_confirmed') return t;
+    if (error.code === 'invalid_credentials' || error.message?.toLowerCase().includes('invalid login')) {
+      const n = await failAttempt();
+      if (n.lockedUntil) return { ok: false, error: `Muitas tentativas. Acesso bloqueado por ${Math.ceil((n.lockedUntil - Date.now()) / 60000)} min.` };
+      return { ok: false, error: `E-mail ou senha incorretos. ${5 - n.count} tentativa(s) antes do bloqueio temporário.` };
+    }
+    return t;
   }
-  await SecureStore.deleteItemAsync(LOGIN_ATTEMPTS_KEY);
-  await startSession();
+  await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
   return { ok: true };
 }
 
-export async function changePassword(current: string, next: string): Promise<LoginResult> {
-  const acc = await getAccount();
-  if (!acc) return { ok: false, error: 'Conta não encontrada.' };
-  if (!safeEqual(await derive(current, acc.salt, acc.iterations), acc.hash)) return { ok: false, error: 'Senha atual incorreta.' };
-  if (current === next) return { ok: false, error: 'A nova senha deve ser diferente da atual.' };
-  if (!isStrongPassword(next, acc)) return { ok: false, error: 'A nova senha não atende aos requisitos de segurança.' };
-  await savePassword(acc, next);
+/* Login digitado agora (senha/código): dispensa o PIN/biometria nesta abertura. */
+let interactiveLoginAt = 0;
+const markInteractive = () => (interactiveLoginAt = Date.now());
+export const isFreshInteractiveLogin = () => Date.now() - interactiveLoginAt < 30_000;
+
+/* ---------- Controle do fluxo de recuperação ----------
+ * verifyOtp(recovery) já cria uma sessão; o app só deve entrar depois que a nova senha for salva. */
+let recovering = false;
+export const isRecovering = () => recovering;
+const listeners = new Set<() => void>();
+export function onRecoveryFinished(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/* ---------- Esqueci a senha: código por e-mail ---------- */
+/** Envia o código de redefinição. Sempre responde ok (não revela se o e-mail tem conta). */
+export async function requestPasswordReset(email: string): Promise<Result> {
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email));
+  if (error) {
+    const t = translate(error);
+    if (t.error.startsWith('Muitas') || t.error.startsWith('Sem conexão')) return t;
+  }
   return { ok: true };
 }
 
-/** Redefine a senha usando o código de recuperação; gera um novo código. */
-export async function resetWithRecovery(email: string, code: string, next: string): Promise<{ ok: true; newCode: string } | { ok: false; error: string }> {
-  const a = await getAttempts();
-  if (a.lockedUntil > Date.now()) return { ok: false, error: `Muitas tentativas. Tente novamente em ${Math.ceil((a.lockedUntil - Date.now()) / 60000)} min.` };
-  const acc = await getAccount();
-  const valid = !!acc && normalizeEmail(email) === acc.email && safeEqual(await derive(normCode(code), acc.recoverySalt), acc.recoveryHash);
-  if (!valid || !acc) {
-    await failAttempt();
-    return { ok: false, error: 'E-mail ou código de recuperação incorretos.' };
-  }
-  if (!isStrongPassword(next, acc)) return { ok: false, error: 'A nova senha não atende aos requisitos de segurança.' };
-  const newCode = newRecoveryCode();
-  acc.recoverySalt = newSalt();
-  acc.recoveryHash = await derive(normCode(newCode), acc.recoverySalt);
-  await savePassword(acc, next);
-  await SecureStore.deleteItemAsync(LOGIN_ATTEMPTS_KEY);
-  await startSession();
-  return { ok: true, newCode };
-}
-
-async function savePassword(acc: Account, pw: string) {
-  acc.salt = newSalt();
-  acc.iterations = ITERATIONS;
-  acc.hash = await derive(pw, acc.salt);
-  acc.passwordChangedAt = new Date().toISOString();
-  await SecureStore.setItemAsync(ACCOUNT_KEY, JSON.stringify(acc));
-}
-
-/* ---------- Sessão ---------- */
-async function startSession() {
-  await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify({ token: bytesToHex(Crypto.getRandomBytes(16)), expiresAt: Date.now() + SESSION_DAYS * 86_400_000 }));
-}
-export async function hasValidSession() {
-  const raw = await SecureStore.getItemAsync(SESSION_KEY);
-  if (!raw) return false;
+/** Valida o código recebido e define a nova senha. */
+export async function resetPassword(email: string, token: string, newPassword: string): Promise<Result> {
+  const locked = await lockedMessage();
+  if (locked) return { ok: false, error: locked };
+  if (!isStrongPassword(newPassword, { email })) return { ok: false, error: 'A nova senha não atende aos requisitos de segurança.' };
+  recovering = true;
   try {
-    return JSON.parse(raw).expiresAt > Date.now();
-  } catch {
-    return false;
+    const v = await supabase.auth.verifyOtp({ email: normalizeEmail(email), token, type: 'recovery' });
+    if (v.error) {
+      await failAttempt();
+      return translate(v.error);
+    }
+    const u = await supabase.auth.updateUser({ password: newPassword });
+    if (u.error) {
+      await supabase.auth.signOut();
+      return translate(u.error);
+    }
+    await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
+    markInteractive();
+    return { ok: true };
+  } finally {
+    recovering = false;
+    listeners.forEach((l) => l());
   }
 }
-export const logout = () => SecureStore.deleteItemAsync(SESSION_KEY);
+
+/* ---------- Conta ---------- */
+export async function changePassword(current: string, next: string): Promise<Result> {
+  const { data } = await supabase.auth.getUser();
+  const email = data.user?.email;
+  if (!email) return { ok: false, error: 'Sessão expirada. Entre novamente.' };
+  if (current === next) return { ok: false, error: 'A nova senha deve ser diferente da atual.' };
+  if (!isStrongPassword(next, { email, name: data.user?.user_metadata?.name })) return { ok: false, error: 'A nova senha não atende aos requisitos de segurança.' };
+  // confirma a senha atual antes de trocar
+  const re = await supabase.auth.signInWithPassword({ email, password: current });
+  if (re.error) return { ok: false, error: 'Senha atual incorreta.' };
+  const { error } = await supabase.auth.updateUser({ password: next });
+  return error ? translate(error) : { ok: true };
+}
+
+export async function getProfile() {
+  const { data } = await supabase.auth.getSession();
+  const u = data.session?.user;
+  return u ? { id: u.id, name: (u.user_metadata?.name as string) ?? '', email: u.email ?? '' } : null;
+}
+
+export const logout = () => supabase.auth.signOut();
+
+/** Exclui a conta no servidor (LGPD art. 18, VI) e encerra a sessão. */
 export async function deleteAccount() {
-  await Promise.all([ACCOUNT_KEY, SESSION_KEY, LOGIN_ATTEMPTS_KEY].map((k) => SecureStore.deleteItemAsync(k)));
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) throw new Error('Não foi possível excluir a conta agora. Verifique a internet e tente novamente.');
+  await supabase.auth.signOut().catch(() => {});
+  await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
 }

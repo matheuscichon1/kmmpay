@@ -64,10 +64,12 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   const deleteAll = (revoke: boolean) =>
     Alert.alert(
       revoke ? 'Revogar consentimento' : 'Excluir todos os dados',
-      `Isso apaga definitivamente ${transactions.length} lançamento(s), sua conta, ajustes, PIN/padrão e lembretes deste aparelho. Não é possível desfazer.`,
+      `Isso exclui sua conta no servidor e apaga definitivamente ${transactions.length} lançamento(s), ajustes, PIN/padrão e lembretes deste aparelho. Não é possível desfazer.`,
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: revoke ? 'Revogar e excluir dados' : 'Excluir todos os dados', style: 'destructive', onPress: async () => { await wipeAll(); onWiped(); } },
+        { text: revoke ? 'Revogar e excluir dados' : 'Excluir todos os dados', style: 'destructive', onPress: async () => {
+          try { await wipeAll(); onWiped(); } catch (e: any) { Alert.alert('Não foi possível excluir', e?.message ?? 'Tente novamente.'); }
+        } },
       ],
     );
 
