@@ -1,6 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { isValidISODate, MAX_AMOUNT, MAX_DESC, sanitizeText } from '../security';
 import { TxInput, useStore } from '../store';
 import { colors } from '../theme';
 import { CATEGORIES, Transaction, TxType } from '../types';
@@ -55,11 +56,16 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
 
   const save = async () => {
     const value = parseAmount(amount);
-    if (!description.trim()) return setError('Informe uma descrição para identificar o lançamento.');
+    const desc = sanitizeText(description);
+    if (!desc) return setError('Informe uma descrição para identificar o lançamento.');
     if (value <= 0) return setError('Informe um valor maior que zero, por exemplo 150,00.');
+    if (value > MAX_AMOUNT) return setError('Valor acima do limite permitido (R$ 999.999.999,99).');
+    if (!isValidISODate(dueDate)) return setError('Informe uma data de vencimento válida, no formato DD/MM/AAAA.');
+    const rep = parseInt(repeat, 10);
+    if (!editing && (isNaN(rep) || rep < 1 || rep > 60)) return setError('Repetição deve ser entre 1 e 60 meses.');
     const input: TxInput = {
       type,
-      description: description.trim(),
+      description: desc,
       amount: value,
       category,
       dueDate,
@@ -106,10 +112,10 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         />
 
         <Text style={s.label}>Descrição</Text>
-        <TextInput style={s.input} value={description} onChangeText={(t) => { setDescription(t); setError(''); }} placeholder="Ex.: Aluguel" />
+        <TextInput style={s.input} value={description} onChangeText={(t) => { setDescription(t); setError(''); }} placeholder="Ex.: Aluguel" maxLength={MAX_DESC} />
 
         <Text style={s.label}>Valor (R$)</Text>
-        <TextInput style={s.input} value={amount} onChangeText={(t) => { setAmount(t); setError(''); }} keyboardType="decimal-pad" placeholder="0,00" />
+        <TextInput style={s.input} value={amount} onChangeText={(t) => { setAmount(t); setError(''); }} keyboardType="decimal-pad" placeholder="0,00" maxLength={16} />
 
         <Text style={s.label}>Vencimento</Text>
         {Platform.OS === 'web' ? (
@@ -149,7 +155,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         {!editing && (
           <>
             <Text style={s.label}>Repetir mensalmente (nº de meses)</Text>
-            <TextInput style={s.input} value={repeat} onChangeText={setRepeat} keyboardType="number-pad" />
+            <TextInput style={s.input} value={repeat} onChangeText={setRepeat} keyboardType="number-pad" maxLength={2} />
             <Text style={s.hint}>Use 1 para lançamento único. Ex.: 12 cria parcelas de 1/12 a 12/12.</Text>
           </>
         )}

@@ -75,7 +75,7 @@ export default function Dashboard() {
       )}
       <View style={{ height: 12 }} />
 
-      <Card style={{ backgroundColor: colors.primary, borderColor: colors.primary }}>
+      <Card style={{ backgroundColor: colors.navy, borderColor: colors.navy }}>
         <Text style={s.balanceLabel}>Saldo previsto {mode === 'mensal' ? 'do mês' : 'do ano'}</Text>
         <Text style={s.balance}>{brl(receita - despesa)}</Text>
         <Text style={s.balanceSub}>Saldo realizado: {brl(recebido - pago)}</Text>
@@ -167,7 +167,7 @@ const s = StyleSheet.create({
   container: { padding: 16, paddingBottom: 100 },
   row: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
-  balanceLabel: { color: '#DCE4FF', fontSize: 13 },
+  balanceLabel: { color: colors.primarySoft, fontSize: 13 },
   balance: { color: '#fff', fontSize: 30, fontWeight: '800', marginVertical: 4 },
   balanceSub: { color: '#DCE4FF', fontSize: 13 },
   kLabel: { color: colors.muted, fontSize: 13 },

@@ -17,6 +17,8 @@ export interface Settings {
   notificationsEnabled: boolean;
   daysBefore: number; // lembrete N dias antes do vencimento
   hour: number; // horário do lembrete
+  lockEnabled: boolean; // exige PIN ao abrir
+  biometricEnabled: boolean; // permite desbloqueio por digital/rosto
 }
 
 export const CATEGORIES: Record<TxType, string[]> = {

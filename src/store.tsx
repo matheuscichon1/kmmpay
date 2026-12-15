@@ -1,12 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import * as Notifications from 'expo-notifications';
 import { cancelIds, requestPermission, rescheduleAll, scheduleForTransaction } from './notifications';
+import { parseStoredTransactions, removePin } from './security';
 import { Settings, Transaction } from './types';
 import { addMonths, todayISO, uid } from './utils';
 
 const TX_KEY = '@kmmpay/transactions';
 const SETTINGS_KEY = '@kmmpay/settings';
-const DEFAULT_SETTINGS: Settings = { notificationsEnabled: true, daysBefore: 2, hour: 9 };
+const DEFAULT_SETTINGS: Settings = { notificationsEnabled: true, daysBefore: 2, hour: 9, lockEnabled: false, biometricEnabled: false };
 
 export type TxInput = Omit<Transaction, 'id' | 'notificationIds' | 'createdAt'>;
 
@@ -19,6 +21,7 @@ interface Store {
   remove: (id: string) => Promise<void>;
   togglePaid: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
+  wipeAll: () => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -39,10 +42,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       const [rawTx, rawS] = await Promise.all([AsyncStorage.getItem(TX_KEY), AsyncStorage.getItem(SETTINGS_KEY)]);
-      const s: Settings = rawS ? { ...DEFAULT_SETTINGS, ...JSON.parse(rawS) } : DEFAULT_SETTINGS;
+      let s: Settings = DEFAULT_SETTINGS;
+      try {
+        const p = rawS ? JSON.parse(rawS) : {};
+        s = {
+          notificationsEnabled: typeof p.notificationsEnabled === 'boolean' ? p.notificationsEnabled : DEFAULT_SETTINGS.notificationsEnabled,
+          daysBefore: Number.isInteger(p.daysBefore) && p.daysBefore >= 0 && p.daysBefore <= 30 ? p.daysBefore : DEFAULT_SETTINGS.daysBefore,
+          hour: Number.isInteger(p.hour) && p.hour >= 0 && p.hour <= 23 ? p.hour : DEFAULT_SETTINGS.hour,
+          lockEnabled: p.lockEnabled === true,
+          biometricEnabled: p.biometricEnabled === true,
+        };
+      } catch {}
       settingsRef.current = s;
       setSettings(s);
-      let txs: Transaction[] = rawTx ? JSON.parse(rawTx) : [];
+      let txs: Transaction[] = parseStoredTransactions(rawTx);
       if (s.notificationsEnabled) await requestPermission();
       try {
         txs = await rescheduleAll(txs, s);
@@ -101,8 +114,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await persist(await rescheduleAll(txRef.current, s));
   };
 
+  /** Direito de eliminação (LGPD art. 18, VI): apaga dados, PIN, consentimento e lembretes. */
+  const wipeAll = async () => {
+    await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+    await AsyncStorage.clear();
+    await removePin();
+    txRef.current = [];
+    settingsRef.current = DEFAULT_SETTINGS;
+    setTransactions([]);
+    setSettings(DEFAULT_SETTINGS);
+  };
+
   return (
-    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings }}>
+    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll }}>
       {children}
     </Ctx.Provider>
   );

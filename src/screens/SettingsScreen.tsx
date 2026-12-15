@@ -1,15 +1,77 @@
 import * as Notifications from 'expo-notifications';
-import React from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import LockSetup from '../components/LockSetup';
 import { Button, Card } from '../components/ui';
+import { PRIVACY_POLICY, TERMS } from '../legal';
+import { biometricLabel, biometricTypes, getConsent, getLockKind, LockKind, removePin } from '../security';
 import { useStore } from '../store';
 import { colors } from '../theme';
 
 const DAYS = [0, 1, 2, 3, 5, 7];
 const HOURS = [7, 8, 9, 10, 12, 18, 20];
 
-export default function SettingsScreen() {
-  const { settings, saveSettings } = useStore();
+export default function SettingsScreen({ onWiped }: { onWiped: () => void }) {
+  const { settings, saveSettings, transactions, wipeAll } = useStore();
+  const [kind, setKind] = useState<LockKind | null>(null);
+  const [setupKind, setSetupKind] = useState<LockKind | null>(null);
+  const [bio, setBio] = useState({ face: false, finger: false });
+  const [doc, setDoc] = useState<string | null>(null);
+  const [consentAt, setConsentAt] = useState('');
+
+  useEffect(() => {
+    getLockKind().then(setKind);
+    biometricTypes().then(setBio);
+    getConsent().then((c) => c && setConsentAt(new Date(c.acceptedAt).toLocaleString('pt-BR')));
+  }, []);
+
+  const chooseLock = async (k: LockKind | 'none') => {
+    if (k === 'none') {
+      Alert.alert('Desativar bloqueio', 'O app abrirá sem pedir PIN, padrão ou biometria.', [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Desativar bloqueio', style: 'destructive', onPress: async () => {
+          await removePin();
+          setKind(null);
+          await saveSettings({ ...settings, lockEnabled: false, biometricEnabled: false });
+        } },
+      ]);
+    } else setSetupKind(k);
+  };
+
+  const onLockSaved = async () => {
+    setKind(setupKind);
+    setSetupKind(null);
+    await saveSettings({ ...settings, lockEnabled: true });
+  };
+
+  // Direito de acesso e portabilidade (LGPD art. 18, II e V)
+  const exportData = async () => {
+    const payload = {
+      app: 'KMM Pay',
+      exportedAt: new Date().toISOString(),
+      settings: { ...settings },
+      transactions: transactions.map(({ notificationIds, ...t }) => t),
+    };
+    await Share.share({ title: 'Meus dados - KMM Pay', message: JSON.stringify(payload, null, 2) });
+  };
+
+  // Direito de eliminação / revogação do consentimento (LGPD art. 18, VI e IX)
+  const deleteAll = (revoke: boolean) =>
+    Alert.alert(
+      revoke ? 'Revogar consentimento' : 'Excluir todos os dados',
+      `Isso apaga definitivamente ${transactions.length} lançamento(s), ajustes, PIN/padrão e lembretes deste aparelho. Não é possível desfazer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: revoke ? 'Revogar e excluir dados' : 'Excluir todos os dados', style: 'destructive', onPress: async () => { await wipeAll(); onWiped(); } },
+      ],
+    );
+
+  const hasBio = bio.face || bio.finger;
+  const LOCKS: { k: LockKind | 'none'; label: string }[] = [
+    { k: 'none', label: 'Nenhum' },
+    { k: 'pin', label: 'PIN' },
+    { k: 'pattern', label: 'Padrão' },
+  ];
 
   const testNotification = async () => {
     if (Platform.OS === 'web') return Alert.alert('Notificações', 'Disponível apenas no celular (Android/iOS).');
@@ -55,6 +117,51 @@ export default function SettingsScreen() {
       </Card>
 
       <Button title="Enviar notificação de teste" outline onPress={testNotification} />
+
+      <Text style={s.section}>Segurança</Text>
+      <Card>
+        <Text style={s.title}>Bloqueio do app</Text>
+        <Text style={s.hint}>Exigido ao abrir e após 1 minuto em segundo plano.</Text>
+        <View style={s.chips}>
+          {LOCKS.map(({ k, label }) => {
+            const on = (kind ?? 'none') === k;
+            return (
+              <Pressable key={k} onPress={() => (on && k !== 'none' ? setSetupKind(k as LockKind) : !on && chooseLock(k))} style={[s.chip, on && s.chipOn]}>
+                <Text style={[s.chipText, on && { color: '#fff' }]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {kind && <Text style={s.hint}>Toque na opção ativa para alterar o {kind === 'pin' ? 'PIN' : 'padrão'}.</Text>}
+        <View style={[s.switchRow, { marginTop: 16 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title}>Entrar com rosto ou digital</Text>
+            <Text style={s.hint}>
+              {!hasBio ? 'Cadastre rosto ou digital nas configurações do Android.' : !kind ? 'Defina um PIN ou padrão antes (usado como alternativa).' : `Disponível: ${biometricLabel(bio)}.`}
+            </Text>
+          </View>
+          <Switch disabled={!hasBio || !kind} value={settings.biometricEnabled && !!kind} onValueChange={(v) => saveSettings({ ...settings, biometricEnabled: v })} />
+        </View>
+      </Card>
+
+      <Text style={s.section}>Privacidade (LGPD)</Text>
+      <Card>
+        {!!consentAt && <Text style={s.hint}>Consentimento aceito em {consentAt}.</Text>}
+        <Pressable style={s.link} onPress={() => setDoc(PRIVACY_POLICY)}><Text style={s.linkText}>Ver Política de Privacidade</Text></Pressable>
+        <Pressable style={s.link} onPress={() => setDoc(TERMS)}><Text style={s.linkText}>Ver Termos de Uso</Text></Pressable>
+        <Pressable style={s.link} onPress={exportData}><Text style={s.linkText}>Exportar meus dados</Text></Pressable>
+        <Pressable style={s.link} onPress={() => deleteAll(false)}><Text style={[s.linkText, { color: colors.despesa }]}>Excluir todos os meus dados</Text></Pressable>
+        <Pressable style={[s.link, { borderBottomWidth: 0 }]} onPress={() => deleteAll(true)}><Text style={[s.linkText, { color: colors.despesa }]}>Revogar consentimento</Text></Pressable>
+      </Card>
+
+      {setupKind && <LockSetup kind={setupKind} visible onDone={onLockSaved} onCancel={() => setSetupKind(null)} />}
+      <Modal visible={!!doc} animationType="slide" onRequestClose={() => setDoc(null)}>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 48 }}>
+          <Text style={{ color: colors.text, lineHeight: 20 }}>{doc}</Text>
+          <View style={{ height: 16 }} />
+          <Button title="Fechar documento" onPress={() => setDoc(null)} />
+        </ScrollView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -67,4 +174,7 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.text, fontSize: 13 },
+  section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 24, marginBottom: 8 },
+  link: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
+  linkText: { fontSize: 15, color: colors.primary, fontWeight: '600' },
 });
