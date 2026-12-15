@@ -5,3 +5,5 @@ dist/
 
 # gerado por expo prebuild
 /android
+/release
+*.keystore
