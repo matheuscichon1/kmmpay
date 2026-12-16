@@ -40,7 +40,7 @@ export default function TxItem({ tx, onPress, onTogglePaid }: { tx: Transaction;
           </Text>
         )}
       </View>
-      {tx.pixKeyEnc ? (
+      {tx.pixKeyEnc && !isR ? (
         <Pressable onPress={copyPix} hitSlop={8} style={({ pressed }) => [s.pix, pressed && { opacity: 0.6 }]} accessibilityLabel={`Copiar chave Pix de ${tx.description}`}>
           <Text style={s.pixText}>Copiar Pix</Text>
         </Pressable>

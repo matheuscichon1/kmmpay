@@ -8,6 +8,9 @@ import { Transaction } from '../types';
 import { brl, matchesSearch, MONTHS_FULL } from '../utils';
 
 type Filter = 'todos' | 'receita' | 'despesa';
+type Status = 'pendentes' | 'quitados' | 'todos';
+// Pendentes primeiro (receitas antes de despesas), depois os quitados; dentro de cada grupo, por vencimento.
+const rank = (t: Transaction) => (t.paid ? 2 : t.type === 'receita' ? 0 : 1);
 
 export default function Transactions({ onEdit }: { onEdit: (tx: Transaction) => void }) {
   const { transactions, togglePaid } = useStore();
@@ -16,15 +19,16 @@ export default function Transactions({ onEdit }: { onEdit: (tx: Transaction) => 
   const [month, setMonth] = useState(now.getMonth());
   const [filter, setFilter] = useState<Filter>('todos');
   const [q, setQ] = useState('');
+  const [status, setStatus] = useState<Status>('pendentes');
   const searching = q.trim().length > 0;
 
   const key = `${year}-${String(month + 1).padStart(2, '0')}`;
   const list = useMemo(
     () =>
       transactions
-        .filter((t) => (searching ? matchesSearch(t, q) : t.dueDate.startsWith(key)) && (filter === 'todos' || t.type === filter))
-        .sort((a, b) => (searching ? b.dueDate.localeCompare(a.dueDate) : a.dueDate.localeCompare(b.dueDate))),
-    [transactions, key, filter, q, searching],
+        .filter((t) => (searching ? matchesSearch(t, q) : t.dueDate.startsWith(key)) && (filter === 'todos' || t.type === filter) && (status === 'todos' || (status === 'pendentes' ? !t.paid : t.paid)))
+        .sort((a, b) => rank(a) - rank(b) || (searching ? b.dueDate.localeCompare(a.dueDate) : a.dueDate.localeCompare(b.dueDate))),
+    [transactions, key, filter, q, searching, status],
   );
   const total = list.reduce((a, t) => a + (t.type === 'receita' ? t.amount : -t.amount), 0);
 
@@ -58,6 +62,16 @@ export default function Transactions({ onEdit }: { onEdit: (tx: Transaction) => 
             { value: 'todos', label: 'Todos' },
             { value: 'receita', label: 'Receitas', color: colors.receita },
             { value: 'despesa', label: 'Despesas', color: colors.despesa },
+          ]}
+        />
+        <View style={{ height: 8 }} />
+        <Segmented
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: 'pendentes', label: 'Em aberto' },
+            { value: 'quitados', label: 'Pagos/recebidos' },
+            { value: 'todos', label: 'Todos' },
           ]}
         />
         <Text style={s.total}>
