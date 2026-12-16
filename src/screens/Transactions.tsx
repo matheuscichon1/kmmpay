@@ -70,18 +70,18 @@ export default function Transactions({ onEdit }: { onEdit: (tx: Transaction) => 
           onChange={setStatus}
           options={[
             { value: 'pendentes', label: 'Em aberto' },
-            { value: 'quitados', label: 'Pagos/recebidos' },
+            { value: 'quitados', label: 'Quitados' },
             { value: 'todos', label: 'Todos' },
           ]}
         />
         <Text style={s.total}>
-          {list.length} lançamento(s) · Saldo: <Text style={{ color: total >= 0 ? colors.receita : colors.despesa }}>{brl(total)}</Text>
+          {list.length} {list.length === 1 ? 'lançamento' : 'lançamentos'} · Saldo: <Text style={{ color: total >= 0 ? colors.receita : colors.despesa }}>{brl(total)}</Text>
         </Text>
       </View>
       <FlatList
         data={list}
         keyExtractor={(t) => t.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}
         renderItem={({ item }) => <TxItem tx={item} onPress={() => onEdit(item)} onTogglePaid={() => togglePaid(item.id)} />}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

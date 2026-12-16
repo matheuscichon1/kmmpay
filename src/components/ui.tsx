@@ -61,10 +61,10 @@ export const Button = ({ title, onPress, color = colors.primary, outline }: { ti
 const s = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 12 },
   seg: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 3 },
-  segItem: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
-  segText: { fontWeight: '600', color: colors.muted },
+  segItem: { flex: 1, minHeight: 40, justifyContent: 'center', paddingHorizontal: 4, borderRadius: 8, alignItems: 'center' },
+  segText: { fontWeight: '600', color: colors.muted, textAlign: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
-  stepBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   stepArrow: { fontSize: 22, color: colors.text, marginTop: -2 },
   stepLabel: { fontSize: 17, fontWeight: '700', color: colors.text, minWidth: 140, textAlign: 'center' },
   btn: { paddingVertical: 14, borderRadius: 10, alignItems: 'center' },

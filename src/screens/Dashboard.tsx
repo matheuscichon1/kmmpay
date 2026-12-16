@@ -224,7 +224,7 @@ export default function Dashboard() {
 }
 
 const s = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 100 },
+  container: { padding: 16, paddingBottom: 120 },
   row: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
   balanceLabel: { color: '#B8C4FF', fontSize: 13 },

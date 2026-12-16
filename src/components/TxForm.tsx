@@ -241,7 +241,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     if (categories.filter((c) => c.type === type && !c.archived).length <= 1) return Alert.alert('Não é possível', 'Mantenha ao menos uma categoria.');
     const n = transactions.filter((t) => t.type === type && t.category === name).length;
     Alert.alert(n ? 'Arquivar categoria' : 'Remover categoria',
-      n ? `"${name}" tem ${n} lançamento(s). Ela sai desta lista, mas o histórico continua.` : `Remover "${name}" da lista?`,
+      n ? `"${name}" tem ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}. Ela sai desta lista, mas o histórico continua.` : `Remover "${name}" da lista?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: n ? 'Arquivar' : 'Remover', style: 'destructive', onPress: async () => {
@@ -432,7 +432,7 @@ const s = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 16, marginBottom: 6 },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, fontSize: 16, backgroundColor: colors.card, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+  chip: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: colors.border },
   chipText: { color: colors.text, fontSize: 13 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 },
   switchLabel: { fontSize: 16, color: colors.text },

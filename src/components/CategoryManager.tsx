@@ -55,7 +55,7 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
     Alert.alert(
       n ? 'Arquivar categoria' : 'Excluir categoria',
       n
-        ? `"${name}" tem ${n} lançamento(s). Ela será arquivada: some do cadastro de novos lançamentos, mas o histórico e os relatórios continuam.`
+        ? `"${name}" tem ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}. Ela será arquivada: some do cadastro de novos lançamentos, mas o histórico e os relatórios continuam.`
         : `Excluir a categoria "${name}"?`,
       [
         { text: 'Cancelar', style: 'cancel' },
@@ -92,7 +92,7 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
         <Card>
           <Text style={s.label}>Em uso ({active.length})</Text>
           {unused.length > 0 && (
-            <Pressable onPress={removeUnused} hitSlop={6} style={{ marginBottom: 6 }}>
+            <Pressable onPress={removeUnused} hitSlop={14} style={{ marginBottom: 6 }}>
               <Text style={[s.action, { color: colors.despesa, marginLeft: 0 }]}>Remover categorias sem uso ({unused.length})</Text>
             </Pressable>
           )}
@@ -101,17 +101,17 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
               {editingId === c.id ? (
                 <>
                   <TextInput placeholderTextColor={colors.muted} style={[s.input, { flex: 1 }]} value={editName} onChangeText={(t) => { setEditName(t); setError(''); }} maxLength={MAX_CATEGORY_NAME} autoFocus onSubmitEditing={saveRename} />
-                  <Pressable onPress={saveRename} hitSlop={8}><Text style={s.action}>Salvar</Text></Pressable>
-                  <Pressable onPress={() => setEditingId(null)} hitSlop={8}><Text style={[s.action, { color: colors.muted }]}>Cancelar</Text></Pressable>
+                  <Pressable onPress={saveRename} hitSlop={14}><Text style={s.action}>Salvar</Text></Pressable>
+                  <Pressable onPress={() => setEditingId(null)} hitSlop={14}><Text style={[s.action, { color: colors.muted }]}>Cancelar</Text></Pressable>
                 </>
               ) : (
                 <>
                   <View style={{ flex: 1 }}>
                     <Text style={s.name}>{c.name}</Text>
-                    <Text style={s.meta}>{usage(c.name)} lançamento(s)</Text>
+                    <Text style={s.meta}>{usage(c.name)} {usage(c.name) === 1 ? 'lançamento' : 'lançamentos'}</Text>
                   </View>
-                  <Pressable onPress={() => { setEditingId(c.id); setEditName(c.name); setError(''); }} hitSlop={8}><Text style={s.action}>Renomear</Text></Pressable>
-                  <Pressable onPress={() => confirmRemove(c.id, c.name)} hitSlop={8}><Text style={[s.action, { color: colors.despesa }]}>{usage(c.name) ? 'Arquivar' : 'Excluir'}</Text></Pressable>
+                  <Pressable onPress={() => { setEditingId(c.id); setEditName(c.name); setError(''); }} hitSlop={14}><Text style={s.action}>Renomear</Text></Pressable>
+                  <Pressable onPress={() => confirmRemove(c.id, c.name)} hitSlop={14}><Text style={[s.action, { color: colors.despesa }]}>{usage(c.name) ? 'Arquivar' : 'Excluir'}</Text></Pressable>
                 </>
               )}
             </View>
@@ -125,9 +125,9 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
               <View key={c.id} style={s.row}>
                 <View style={{ flex: 1 }}>
                   <Text style={[s.name, { color: colors.muted }]}>{c.name}</Text>
-                  <Text style={s.meta}>{usage(c.name)} lançamento(s)</Text>
+                  <Text style={s.meta}>{usage(c.name)} {usage(c.name) === 1 ? 'lançamento' : 'lançamentos'}</Text>
                 </View>
-                <Pressable onPress={() => restoreCategory(c.id)} hitSlop={8}><Text style={s.action}>Reativar</Text></Pressable>
+                <Pressable onPress={() => restoreCategory(c.id)} hitSlop={14}><Text style={s.action}>Reativar</Text></Pressable>
               </View>
             ))}
           </Card>

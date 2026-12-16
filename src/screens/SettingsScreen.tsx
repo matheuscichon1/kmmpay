@@ -109,7 +109,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   const deleteAll = (revoke: boolean) =>
     Alert.alert(
       revoke ? 'Revogar consentimento' : 'Excluir todos os dados',
-      `Isso exclui sua conta no servidor e apaga definitivamente ${transactions.length} lançamento(s), ajustes, PIN/padrão e lembretes deste aparelho. Não é possível desfazer.`,
+      `Isso exclui sua conta no servidor e apaga definitivamente ${transactions.length} ${transactions.length === 1 ? 'lançamento' : 'lançamentos'}, ajustes, PIN/padrão e lembretes deste aparelho. Não é possível desfazer.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: revoke ? 'Revogar e excluir dados' : 'Excluir todos os dados', style: 'destructive', onPress: async () => {
@@ -135,7 +135,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
       <Text style={[s.section, { marginTop: 0 }]}>Conta</Text>
       <Card>
         <Text style={s.title}>{profile?.name}</Text>
@@ -217,7 +217,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <View style={s.chips}>
           {DAYS.map((d) => (
             <Pressable key={d} onPress={() => saveSettings({ ...settings, daysBefore: d })} style={[s.chip, settings.daysBefore === d && s.chipOn]}>
-              <Text style={[s.chipText, settings.daysBefore === d && { color: colors.onPrimary }]}>{d === 0 ? 'Só no dia' : `${d} dia(s)`}</Text>
+              <Text style={[s.chipText, settings.daysBefore === d && { color: colors.onPrimary }]}>{d === 0 ? 'Só no dia' : `${d} ${d === 1 ? 'dia' : 'dias'}`}</Text>
             </Pressable>
           ))}
         </View>
@@ -294,7 +294,7 @@ const s = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '700', color: colors.text },
   hint: { fontSize: 12, color: colors.muted, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+  chip: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: colors.border },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.text, fontSize: 13 },
   section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 24, marginBottom: 8 },

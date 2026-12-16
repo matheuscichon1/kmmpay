@@ -24,7 +24,7 @@ export default function Reminders({ onEdit }: { onEdit: (tx: Transaction) => voi
   const total = (xs: Transaction[]) => xs.reduce((a, t) => a + t.amount, 0);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <TextInput
         value={q}
         onChangeText={setQ}
