@@ -185,7 +185,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
           {/* ativas + a atual (se estiver arquivada, continua visível na edição) */}
           {[...new Set([...activeNames(type), ...(editing?.type === type && editing.category ? [editing.category] : [])])].map((c) => (
             <Pressable key={c} onPress={() => setCategory(c)} style={[s.chip, category === c && { backgroundColor: accent, borderColor: accent }]}>
-              <Text style={[s.chipText, category === c && { color: '#fff' }]}>{c}</Text>
+              <Text style={[s.chipText, category === c && { color: colors.onPrimary }]}>{c}</Text>
             </Pressable>
           ))}
           {newCat === null && (
@@ -222,7 +222,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
           {PIX_TYPES.map((p) => (
             <Pressable key={p.value} onPress={() => { setPixType(p.value); setPixKey(''); setSensDirty(true); setFieldErr((e) => ({ ...e, pix: undefined })); }}
               style={[s.chip, pixType === p.value && { backgroundColor: colors.primary, borderColor: colors.primary }]}>
-              <Text style={[s.chipText, pixType === p.value && { color: '#fff' }]}>{p.label}</Text>
+              <Text style={[s.chipText, pixType === p.value && { color: colors.onPrimary }]}>{p.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -267,7 +267,7 @@ const s = StyleSheet.create({
   title: { fontSize: 17, fontWeight: '700', color: colors.text },
   body: { padding: 16, paddingBottom: 48 },
   label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 16, marginBottom: 6 },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, fontSize: 16, backgroundColor: '#fff', color: colors.text },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, fontSize: 16, backgroundColor: colors.card, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
   chipText: { color: colors.text, fontSize: 13 },

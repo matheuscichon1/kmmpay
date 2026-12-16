@@ -49,3 +49,19 @@ npx expo start --android
 npm i -g eas-cli
 eas build -p android --profile preview
 ```
+
+## Atualizações pelo ar (sem reinstalar o APK)
+O app usa `expo-updates` com um servidor próprio no Supabase (função `updates` + bucket `updates`).
+Cada atualização é **assinada** (RSA-SHA256): o app só aceita pacotes assinados com a chave
+privada correspondente a `certs/certificate.pem`.
+
+Publicar uma atualização (mudanças em telas/código JS, textos, imagens):
+```bash
+KMM_OTA_TOKEN=<token de publicação> KMM_OTA_KEY=/caminho/ota-private-key.pem NODE_USE_ENV_PROXY=1 node scripts/publish-update.mjs "descrição"
+```
+O celular baixa ao abrir o app e oferece reiniciar. Em Ajustes › Aplicativo há "Buscar atualização".
+
+**Precisa de APK novo** quando mudar módulo nativo, permissão ou configuração Android do `app.json`.
+Nesse caso, aumente `runtimeVersion` (ex.: `"1"` → `"2"`), `version` e `android.versionCode`.
+
+Guarde fora do repositório: `ota-private-key.pem` e o token de publicação.

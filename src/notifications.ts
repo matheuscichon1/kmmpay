@@ -102,3 +102,41 @@ export async function rescheduleAll(txs: Transaction[], s: Settings): Promise<Tr
   }
   return out;
 }
+
+/* ---------- Pontualidade (Android 12+) ---------- */
+// Sem a permissão "Alarmes e lembretes", o Android trata o agendamento como aproximado
+// e pode atrasar o aviso em vários minutos (ou horas, com o celular em repouso).
+
+export async function hasExactAlarms(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  try { return (await Notifications.getExactAlarmPermissionsAsync()).granted; } catch { return true; }
+}
+
+/** Abre a tela do sistema para permitir alarmes exatos. Retorna se ficou permitido. */
+export async function requestExactAlarms(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  try { return (await Notifications.requestExactAlarmPermissionsAsync()).granted; } catch { return false; }
+}
+
+/** Abre a tela de otimização de bateria, onde o usuário pode liberar o app. */
+export async function openBatterySettings() {
+  if (Platform.OS !== 'android') return;
+  const IntentLauncher = await import('expo-intent-launcher');
+  try {
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+  } catch {
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS, { data: 'package:com.kmmpay.app' });
+  }
+}
+
+/** Agenda um aviso de teste com horário marcado, para medir o atraso real. */
+export async function scheduleTimingTest(seconds = 60): Promise<Date> {
+  await requestPermission();
+  const at = new Date(Date.now() + seconds * 1000);
+  const hh = at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Teste de pontualidade', body: `Agendado para ${hh}. Compare com o horário em que chegou.`, sound: true },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
+  });
+  return at;
+}

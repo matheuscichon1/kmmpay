@@ -25,7 +25,7 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             style={[s.segItem, active && { backgroundColor: o.color ?? colors.primary }]}
           >
-            <Text style={[s.segText, active && { color: '#fff' }]}>{o.label}</Text>
+            <Text style={[s.segText, active && { color: colors.onPrimary }]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -60,13 +60,13 @@ export const Button = ({ title, onPress, color = colors.primary, outline }: { ti
 
 const s = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 12 },
-  seg: { flexDirection: 'row', backgroundColor: '#E9EDF3', borderRadius: 10, padding: 3 },
+  seg: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 3 },
   segItem: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
   segText: { fontWeight: '600', color: colors.muted },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
-  stepBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#E9EDF3', alignItems: 'center', justifyContent: 'center' },
+  stepBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   stepArrow: { fontSize: 22, color: colors.text, marginTop: -2 },
   stepLabel: { fontSize: 17, fontWeight: '700', color: colors.text, minWidth: 140, textAlign: 'center' },
   btn: { paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  btnText: { color: colors.onPrimary, fontWeight: '700', fontSize: 16 },
 });

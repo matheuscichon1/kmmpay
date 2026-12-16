@@ -49,12 +49,12 @@ export function PasswordRules({ password, checks, ctx }: { password: string; che
 
 export const fieldStyles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 16, marginBottom: 6 },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, fontSize: 16, backgroundColor: '#fff', color: colors.text },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, fontSize: 16, backgroundColor: colors.card, color: colors.text },
 });
 
 const s = StyleSheet.create({
   label: fieldStyles.label,
-  wrap: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: '#fff', paddingRight: 12 },
+  wrap: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.card, paddingRight: 12 },
   input: { flex: 1, padding: 12, fontSize: 16, color: colors.text },
   toggle: { color: colors.primary, fontWeight: '600' },
   bar: { flexDirection: 'row', gap: 4 },

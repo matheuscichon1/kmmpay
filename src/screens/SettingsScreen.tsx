@@ -11,7 +11,12 @@ import { Button, Card } from '../components/ui';
 import { PRIVACY_POLICY, TERMS } from '../legal';
 import { biometricLabel, biometricTypes, getConsent, getLockKind, LockKind, removePin } from '../security';
 import { useStore } from '../store';
-import { colors } from '../theme';
+import { checkForUpdate, versionLabel } from '../ota';
+import { hasExactAlarms, openBatterySettings, requestExactAlarms, scheduleTimingTest } from '../notifications';
+import { colors, THEME_KEY, themeMode, ThemeMode } from '../theme';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Updates from 'expo-updates';
+import { DevSettings } from 'react-native';
 
 const DAYS = [0, 1, 2, 3, 5, 7];
 const HOURS = [7, 8, 9, 10, 12, 18, 20];
@@ -24,6 +29,29 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   const [doc, setDoc] = useState<string | null>(null);
   const [consentAt, setConsentAt] = useState('');
   const [profile, setProfile] = useState<{ name: string; email: string } | null>(null);
+  const [exact, setExact] = useState(true);
+  useEffect(() => { hasExactAlarms().then(setExact); }, []);
+  const allowExact = async () => {
+    const ok = await requestExactAlarms();
+    setExact(ok);
+    if (ok) await saveSettings({ ...settings }); // reagenda tudo com horário exato
+  };
+  const setTheme = async (m: ThemeMode) => {
+    if (m === themeMode) return;
+    await AsyncStorage.setItem(THEME_KEY, m);
+    try { await Updates.reloadAsync(); } catch { DevSettings.reload(); }
+  };
+  const THEMES: { k: ThemeMode; label: string }[] = [
+    { k: 'system', label: 'Automático' },
+    { k: 'light', label: 'Claro' },
+    { k: 'dark', label: 'Escuro' },
+    { k: 'amoled', label: 'AMOLED' },
+  ];
+  const timingTest = async () => {
+    if (Platform.OS === 'web') return Alert.alert('Notificações', 'Disponível apenas no celular.');
+    const at = await scheduleTimingTest(60);
+    Alert.alert('Teste agendado', `O aviso deve chegar às ${at.toLocaleTimeString('pt-BR')}. Pode bloquear a tela e esperar.`);
+  };
   const [pwOpen, setPwOpen] = useState(false);
   const [catOpen, setCatOpen] = useState(false);
   const [limitText, setLimitText] = useState('');
@@ -130,6 +158,26 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         {!!limitErr && <Text style={{ color: colors.despesa, fontSize: 12, marginTop: 4 }}>{limitErr}</Text>}
       </Card>
 
+      <Text style={s.section}>Aplicativo</Text>
+      <Card>
+        <Text style={s.title}>{versionLabel()}</Text>
+        <Text style={s.hint}>As atualizações chegam sozinhas, sem reinstalar o APK.</Text>
+        <Pressable style={[s.link, { borderBottomWidth: 0 }]} onPress={() => checkForUpdate(false)}><Text style={s.linkText}>Buscar atualização</Text></Pressable>
+      </Card>
+
+      <Text style={s.section}>Aparência</Text>
+      <Card>
+        <Text style={s.title}>Tema</Text>
+        <Text style={s.hint}>AMOLED usa preto puro e economiza bateria em telas OLED.</Text>
+        <View style={s.chips}>
+          {THEMES.map((t) => (
+            <Pressable key={t.k} onPress={() => setTheme(t.k)} style={[s.chip, themeMode === t.k && s.chipOn]}>
+              <Text style={[s.chipText, themeMode === t.k && { color: colors.onPrimary }]}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+
       <Text style={s.section}>Notificações</Text>
       <Card>
         <View style={s.switchRow}>
@@ -141,13 +189,29 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         </View>
       </Card>
 
+      {Platform.OS === 'android' && (
+        <Card>
+          <Text style={s.title}>Pontualidade dos avisos</Text>
+          {exact ? (
+            <Text style={[s.hint, { color: colors.receita }]}>Horário exato permitido.</Text>
+          ) : (
+            <>
+              <Text style={[s.hint, { color: colors.warn }]}>O Android pode atrasar os avisos. Permita "Alarmes e lembretes" para chegarem na hora.</Text>
+              <Pressable style={s.link} onPress={allowExact}><Text style={s.linkText}>Permitir horário exato</Text></Pressable>
+            </>
+          )}
+          <Pressable style={s.link} onPress={openBatterySettings}><Text style={s.linkText}>Liberar da economia de bateria</Text></Pressable>
+          <Pressable style={[s.link, { borderBottomWidth: 0 }]} onPress={timingTest}><Text style={s.linkText}>Testar pontualidade (aviso em 1 minuto)</Text></Pressable>
+        </Card>
+      )}
+
       <Card>
         <Text style={s.title}>Avisar com antecedência</Text>
         <Text style={s.hint}>Além do aviso no dia do vencimento.</Text>
         <View style={s.chips}>
           {DAYS.map((d) => (
             <Pressable key={d} onPress={() => saveSettings({ ...settings, daysBefore: d })} style={[s.chip, settings.daysBefore === d && s.chipOn]}>
-              <Text style={[s.chipText, settings.daysBefore === d && { color: '#fff' }]}>{d === 0 ? 'Só no dia' : `${d} dia(s)`}</Text>
+              <Text style={[s.chipText, settings.daysBefore === d && { color: colors.onPrimary }]}>{d === 0 ? 'Só no dia' : `${d} dia(s)`}</Text>
             </Pressable>
           ))}
         </View>
@@ -158,7 +222,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <View style={s.chips}>
           {HOURS.map((h) => (
             <Pressable key={h} onPress={() => saveSettings({ ...settings, hour: h })} style={[s.chip, settings.hour === h && s.chipOn]}>
-              <Text style={[s.chipText, settings.hour === h && { color: '#fff' }]}>{String(h).padStart(2, '0')}:00</Text>
+              <Text style={[s.chipText, settings.hour === h && { color: colors.onPrimary }]}>{String(h).padStart(2, '0')}:00</Text>
             </Pressable>
           ))}
         </View>
@@ -175,7 +239,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
             const on = (kind ?? 'none') === k;
             return (
               <Pressable key={k} onPress={() => (on && k !== 'none' ? setSetupKind(k as LockKind) : !on && chooseLock(k))} style={[s.chip, on && s.chipOn]}>
-                <Text style={[s.chipText, on && { color: '#fff' }]}>{label}</Text>
+                <Text style={[s.chipText, on && { color: colors.onPrimary }]}>{label}</Text>
               </Pressable>
             );
           })}
@@ -226,6 +290,6 @@ const s = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 13 },
   section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 24, marginBottom: 8 },
   link: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
-  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: '#fff', color: colors.text },
+  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: colors.card, color: colors.text },
   linkText: { fontSize: 15, color: colors.primary, fontWeight: '600' },
 });

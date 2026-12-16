@@ -1,9 +1,12 @@
+import { checkForUpdate } from './ota';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { hasExactAlarms, requestExactAlarms } from './notifications';
 import { listenAuthLinks } from './deeplink';
 import { Icon, IconName } from './components/Icon';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import { isFreshInteractiveLogin, isRecovering, logout, onRecoveryFinished } from './auth';
 import { supabase } from './supabase';
@@ -18,7 +21,7 @@ import Reminders from './screens/Reminders';
 import SettingsScreen from './screens/SettingsScreen';
 import Transactions from './screens/Transactions';
 import { StoreProvider, useStore } from './store';
-import { colors } from './theme';
+import { colors , isDark } from './theme';
 import { Transaction } from './types';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -46,6 +49,23 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
     (async () => setLocked(!freshLogin && settings.lockEnabled && (await hasPin())))();
   }, [ready]);
 
+  // Procura atualização pelo ar depois do desbloqueio
+  useEffect(() => { if (ready && locked === false) checkForUpdate(true); }, [ready, locked]);
+
+  // Uma vez: pede a permissão de horário exato para os lembretes não atrasarem
+  const { saveSettings } = useStore();
+  useEffect(() => {
+    if (!ready || locked !== false || !settings.notificationsEnabled) return;
+    (async () => {
+      if ((await hasExactAlarms()) || (await AsyncStorage.getItem('@kmmpay/exactAsked'))) return;
+      await AsyncStorage.setItem('@kmmpay/exactAsked', '1');
+      Alert.alert('Lembretes na hora certa', 'Para os avisos de contas não atrasarem, permita "Alarmes e lembretes" na próxima tela.', [
+        { text: 'Agora não', style: 'cancel' },
+        { text: 'Permitir', onPress: async () => { if (await requestExactAlarms()) await saveSettings({ ...settings }); } },
+      ]);
+    })();
+  }, [ready, locked]);
+
   // Bloqueio automático ao voltar do segundo plano
   useEffect(() => {
     const sub = AppState.addEventListener('change', async (st) => {
@@ -65,7 +85,7 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
 
   return (
     <SafeAreaView style={s.root}>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={s.topbar}>
         <Logo height={26} />
       </View>
@@ -86,7 +106,7 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
       <View style={s.tabbar}>
         {TABS.map((t) => (
           <Pressable key={t.key} style={s.tab} onPress={() => setTab(t.key)}>
-            <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === t.key ? '#E4E9FF' : 'transparent' }}>
+            <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === t.key ? colors.primaryTint : 'transparent' }}>
               <Icon name={t.icon} size={22} color={tab === t.key ? colors.primary : colors.muted} />
             </View>
             <Text style={[s.tabLabel, tab === t.key && { color: colors.primary, fontWeight: '700' }]}>{t.label}</Text>
@@ -147,8 +167,8 @@ const s = StyleSheet.create({
     position: 'absolute', right: 20, bottom: 84, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },
   },
-  fabText: { color: '#fff', fontSize: 30, marginTop: -2 },
-  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: '#fff', paddingBottom: 8 },
+  fabText: { color: colors.onPrimary, fontSize: 30, marginTop: -2 },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card, paddingBottom: 8 },
   tab: { flex: 1, alignItems: 'center', paddingTop: 8 },
   tabLabel: { fontSize: 11, color: colors.muted, marginTop: 2 },
 });

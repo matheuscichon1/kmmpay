@@ -13,7 +13,7 @@ export default function TxItem({ tx, onPress, onTogglePaid }: { tx: Transaction;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
       <Pressable onPress={onTogglePaid} hitSlop={10} style={[s.check, tx.paid && { backgroundColor: colors.receita, borderColor: colors.receita }]}>
-        {tx.paid && <Text style={{ color: '#fff', fontWeight: '800' }}>✓</Text>}
+        {tx.paid && <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>✓</Text>}
       </Pressable>
       <View style={{ flex: 1 }}>
         <Text style={s.desc} numberOfLines={1}>{tx.description}</Text>

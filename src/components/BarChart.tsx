@@ -66,7 +66,7 @@ export default function BarChart({ data, selected, onSelect, height = 200, showR
                   y={top}
                   width={groupW - 2}
                   height={plotH + bottom}
-                  fill={isSel ? '#E8EEFF' : 'transparent'}
+                  fill={isSel ? colors.primaryTint : 'transparent'}
                   rx={6}
                 />
                 <Rect x={cx - barW - 1} y={zeroY - hR} width={barW} height={hR} fill={colors.receita} rx={2} />
@@ -89,11 +89,11 @@ export default function BarChart({ data, selected, onSelect, height = 200, showR
               <Polyline
                 points={results.map((r, i) => `${left + i * groupW + groupW / 2},${yOf(r)}`).join(' ')}
                 fill="none"
-                stroke={colors.navy}
+                stroke={colors.text}
                 strokeWidth={2}
               />
               {results.map((r, i) => (
-                <Circle key={i} cx={left + i * groupW + groupW / 2} cy={yOf(r)} r={selected === i ? 4.5 : 3} fill={r >= 0 ? colors.navy : colors.despesa} />
+                <Circle key={i} cx={left + i * groupW + groupW / 2} cy={yOf(r)} r={selected === i ? 4.5 : 3} fill={r >= 0 ? colors.text : colors.despesa} />
               ))}
             </G>
           )}

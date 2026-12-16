@@ -21,10 +21,10 @@ export default function PinPad({ value, onChange, length = 6, onBiometric }: { v
             <Pressable
               key={k}
               accessibilityLabel={k === 'del' ? 'Apagar' : k === 'bio' ? 'Usar biometria' : k}
-              style={({ pressed }) => [s.key, pressed && { backgroundColor: '#DDE3EC' }]}
+              style={({ pressed }) => [s.key, pressed && { backgroundColor: colors.pressed }]}
               onPress={() => (k === 'del' ? onChange(value.slice(0, -1)) : k === 'bio' ? onBiometric?.() : value.length < length && onChange(value + k))}
             >
-              {k === 'del' ? <Icon name="apagar" size={26} color="#16202D" /> : k === 'bio' ? <Icon name="digital" size={26} color="#3348C8" /> : <Text style={s.keyText}>{label}</Text>}
+              {k === 'del' ? <Icon name="apagar" size={26} color={colors.text} /> : k === 'bio' ? <Icon name="digital" size={26} color={colors.primary} /> : <Text style={s.keyText}>{label}</Text>}
             </Pressable>
           );
         })}

@@ -28,7 +28,7 @@ export default function Consent({ onAccept }: { onAccept: () => void }) {
       </ScrollView>
       <Pressable style={s.check} onPress={() => { setAgreed(!agreed); setError(''); }} accessibilityRole="checkbox" accessibilityState={{ checked: agreed }}>
         <View style={[s.box, agreed && { backgroundColor: colors.primary, borderColor: colors.primary }]}>
-          {agreed && <Text style={{ color: '#fff', fontWeight: '800' }}>✓</Text>}
+          {agreed && <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>✓</Text>}
         </View>
         <Text style={s.checkText}>Li e concordo com a Política de Privacidade e os Termos de Uso, e autorizo o tratamento dos meus dados neste aparelho.</Text>
       </Pressable>
@@ -46,7 +46,7 @@ const s = StyleSheet.create({
   tab: { paddingVertical: 8, paddingHorizontal: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabOn: { borderBottomColor: colors.primary },
   tabText: { fontWeight: '600', color: colors.muted },
-  doc: { flex: 1, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  doc: { flex: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   docText: { color: colors.text, fontSize: 13, lineHeight: 20 },
   check: { flexDirection: 'row', gap: 12, alignItems: 'center', marginVertical: 16 },
   box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
