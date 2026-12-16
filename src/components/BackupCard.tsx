@@ -15,7 +15,6 @@ export function BackupCard({ email }: { email: string }) {
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState('');
 
   const refresh = async () => {
     setEnabled(await isBackupEnabled(userId));
@@ -31,7 +30,8 @@ export function BackupCard({ email }: { email: string }) {
     if (!r.ok) { setBusy(false); return setErr(r.error); }
     await backupNow();
     setBusy(false);
-    setCode(r.code);
+    setOpen(false);
+    Alert.alert('Backup ativado', 'Seus dados estão salvos na nuvem, cifrados com a sua senha.');
     refresh();
   };
 
@@ -62,20 +62,9 @@ export function BackupCard({ email }: { email: string }) {
         <Pressable style={s.link} onPress={() => { setErr(''); setOpen(true); }}><Text style={s.linkText}>Ativar backup na nuvem</Text></Pressable>
       )}
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => { if (!busy && !code) setOpen(false); }}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => { if (!busy) setOpen(false); }}>
         <View style={s.backdrop}>
           <View style={s.sheet}>
-            {code ? (
-              <>
-                <Text style={s.h}>Guarde seu código de recuperação</Text>
-                <Text style={s.code} selectable={false}>{code}</Text>
-                <Text style={s.hint}>
-                  Anote em papel ou num lugar seguro. Ele só aparece agora. Você vai precisar dele se trocar a senha pelo "Esqueci minha senha" e depois instalar o app em outro celular.
-                </Text>
-                <View style={{ height: 16 }} />
-                <Button title="Já anotei" onPress={() => { setCode(''); setOpen(false); }} />
-              </>
-            ) : (
               <>
                 <Text style={s.h}>Ativar backup</Text>
                 <Text style={s.hint}>Confirme sua senha. Ela protege a chave dos seus dados.</Text>
@@ -86,7 +75,7 @@ export function BackupCard({ email }: { email: string }) {
                 <View style={{ height: 8 }} />
                 {!busy && <Button title="Cancelar" outline onPress={() => setOpen(false)} />}
               </>
-            )}
+
           </View>
         </View>
       </Modal>

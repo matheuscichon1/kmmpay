@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { discardCloudBackup, forgetLoginPassword, needsRestore, peekLoginPassword, restoreWithCode, restoreWithLoginPassword } from '../backup';
+import { discardCloudBackup, forgetLoginPassword, needsRestore, peekLoginPassword, restoreWithLoginPassword, restoreWithOldPassword } from '../backup';
 import { Logo } from '../components/Logo';
-import { fieldStyles } from '../components/PasswordField';
+import { PasswordField } from '../components/PasswordField';
 import { Button } from '../components/ui';
 import { colors } from '../theme';
 
 /** Celular novo: recupera os dados do backup cifrado antes de abrir o app. */
 export function RestoreGate({ userId, children }: { userId: string; children: React.ReactNode }) {
   const [state, setState] = useState<'checking' | 'ask' | 'busy' | 'done'>('checking');
-  const [code, setCode] = useState('');
+  const [oldPw, setOldPw] = useState('');
   const [msg, setMsg] = useState('');
 
   useEffect(() => {
@@ -25,15 +25,17 @@ export function RestoreGate({ userId, children }: { userId: string; children: Re
     })();
   }, [userId]);
 
-  const useCode = async () => {
+  const useOldPassword = async () => {
+    if (!oldPw) return setMsg('Digite a senha antiga.');
     setState('busy');
-    const ok = await restoreWithCode(userId, code, peekLoginPassword() ?? undefined);
+    const ok = await restoreWithOldPassword(userId, oldPw, peekLoginPassword() ?? undefined);
+    setOldPw('');
     if (ok) {
       forgetLoginPassword();
       Alert.alert('Dados recuperados', 'Seus lançamentos foram restaurados do backup.');
       return setState('done');
     }
-    setMsg('Código incorreto. Confira as letras e números e tente de novo.');
+    setMsg('Essa não é a senha usada no backup. Tente de novo.');
     setState('ask');
   };
 
@@ -56,14 +58,12 @@ export function RestoreGate({ userId, children }: { userId: string; children: Re
       <Logo height={30} />
       <Text style={s.h1}>Recuperar seus dados</Text>
       <Text style={s.text}>
-        Encontramos um backup desta conta, mas a senha mudou desde que ele foi feito. Digite o código de recuperação que o app mostrou quando você ativou o backup.
+        Encontramos um backup desta conta, mas a senha mudou desde que ele foi feito. Digite a senha que você usava antes da troca para abrir seus dados.
       </Text>
-      <Text style={fieldStyles.label}>Código de recuperação</Text>
-      <TextInput style={fieldStyles.input} value={code} onChangeText={(t) => { setCode(t.toUpperCase()); setMsg(''); }}
-        autoCapitalize="characters" autoCorrect={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" placeholderTextColor={colors.muted} maxLength={29} />
+      <PasswordField label="Senha antiga" value={oldPw} onChangeText={(t: string) => { setOldPw(t); setMsg(''); }} />
       {!!msg && <Text style={s.err}>{msg}</Text>}
       <View style={{ height: 20 }} />
-      <Button title="Recuperar dados" onPress={useCode} />
+      <Button title="Recuperar dados" onPress={useOldPassword} />
       <View style={{ height: 12 }} />
       <Button title="Começar do zero" outline color={colors.despesa} onPress={startFresh} />
     </ScrollView>

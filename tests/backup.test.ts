@@ -40,7 +40,7 @@ mock.module(pathToFileURL(resolve('src/supabase.ts')).href, { namedExports: { su
   }) },
 } } });
 
-test('backup cifrado: ativar, celular novo com senha, troca de senha com código, servidor sem texto puro', async () => {
+test('backup cifrado: ativar, celular novo com senha, troca de senha com a senha antiga, servidor sem texto puro', async () => {
   const b = await import('../src/backup.ts');
   const c = await import('../src/crypto.ts');
   const uid = 'user-1';
@@ -48,8 +48,7 @@ test('backup cifrado: ativar, celular novo com senha, troca de senha com código
 
   const en = await b.enableBackup(uid, 'a@b.com', pwOnServer);
   assert.ok(en.ok);
-  const code = (en as any).code as string;
-  assert.match(code, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){4}$/);
+  const oldPw = pwOnServer;
   assert.ok(await b.uploadBackup(uid, data));
 
   // servidor só tem dados ilegíveis
@@ -68,13 +67,13 @@ test('backup cifrado: ativar, celular novo com senha, troca de senha com código
   const restored = JSON.parse((await c.openJSON(uid, 'transactions', disk.get(`@kmmpay/${uid}/transactions`)!))!);
   assert.deepEqual(restored, data.transactions);
 
-  // senha trocada por "esqueci a senha" e outro celular: senha nova não abre, código abre
+  // senha trocada por "esqueci a senha" e outro celular: senha nova não abre, a antiga abre
   vault.clear(); disk.clear();
   pwOnServer = 'Nova#Senha22';
   b.rememberLoginPassword(pwOnServer);
   assert.equal(await b.restoreWithLoginPassword(uid), false);
-  assert.equal(await b.restoreWithCode(uid, 'AAAA-BBBB-CCCC-DDDD-EEEE'), false);
-  assert.equal(await b.restoreWithCode(uid, code.toLowerCase(), pwOnServer), true);
+  assert.equal(await b.restoreWithOldPassword(uid, 'Errada#123'), false);
+  assert.equal(await b.restoreWithOldPassword(uid, oldPw, pwOnServer), true);
   // depois disso a senha nova passa a abrir em um terceiro celular
   vault.clear(); disk.clear();
   b.rememberLoginPassword(pwOnServer);

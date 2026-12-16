@@ -12,7 +12,7 @@ import { supabase } from './supabase';
  * Backup na nuvem cifrado de ponta a ponta.
  * - Um único arquivo por usuário (lançamentos + categorias + ajustes), compactado (gzip) e cifrado
  *   com AES-256-GCM pela chave do usuário. Cada backup substitui o anterior: ocupa poucos KB.
- * - A chave só sai do celular "embrulhada" (cifrada) pela senha e por um código de recuperação,
+ * - A chave só sai do celular "embrulhada" (cifrada) pela senha da conta,
  *   ambos derivados com PBKDF2. O servidor nunca vê a chave nem os dados em claro.
  */
 const BUCKET = 'backups';
@@ -35,14 +35,6 @@ async function unwrap(userId: string, secret: string, wrapped: string): Promise<
   return new TextDecoder().decode(gcm(k, hexToBytes(n), utf8ToBytes(userId)).decrypt(hexToBytes(c)));
 }
 
-/** Código de recuperação: 20 caracteres (≈100 bits), em 5 grupos. */
-const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export function newRecoveryCode() {
-  const b = Crypto.getRandomBytes(20);
-  const s = [...b].map((x) => ALPHA[x % 32]).join('');
-  return s.match(/.{4}/g)!.join('-');
-}
-export const normalizeCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /* ---------- Senha usada no login: guardada só na memória por 2 min, para restaurar ---------- */
 let pending: { pw: string; at: number } | null = null;
@@ -54,9 +46,9 @@ export const forgetLoginPassword = () => (pending = null);
 
 /* ---------- Estado ---------- */
 async function keyRow(userId: string) {
-  const { data, error } = await supabase.from('key_backups').select('wrapped_pw, wrapped_rc').eq('user_id', userId).maybeSingle();
+  const { data, error } = await supabase.from('key_backups').select('wrapped_pw').eq('user_id', userId).maybeSingle();
   if (error) throw error;
-  return data as { wrapped_pw: string; wrapped_rc: string } | null;
+  return data as { wrapped_pw: string } | null;
 }
 let enabledCache: Record<string, boolean> = {};
 export async function isBackupEnabled(userId: string) {
@@ -80,20 +72,19 @@ export async function needsRestore(userId: string) {
   }
 }
 
-/** Ativa o backup: confirma a senha, cria o código de recuperação e embrulha a chave. */
-export async function enableBackup(userId: string, email: string, password: string): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+/** Ativa o backup: confirma a senha e embrulha a chave com ela. */
+export async function enableBackup(userId: string, email: string, password: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const re = await supabase.auth.signInWithPassword({ email, password });
   if (re.error) return { ok: false, error: 'Senha incorreta.' };
-  const code = newRecoveryCode();
   const keyHex = await exportKeyHex(userId);
-  const row = { user_id: userId, wrapped_pw: await wrap(userId, password, keyHex), wrapped_rc: await wrap(userId, normalizeCode(code), keyHex), updated_at: new Date().toISOString() };
+  const row = { user_id: userId, wrapped_pw: await wrap(userId, password, keyHex), wrapped_rc: null, updated_at: new Date().toISOString() };
   const { error } = await supabase.from('key_backups').upsert(row);
   if (error) return { ok: false, error: 'Não foi possível ativar o backup. Verifique a internet.' };
   enabledCache[userId] = true;
-  return { ok: true, code };
+  return { ok: true };
 }
 
-/** Troca de senha: reembrulha a chave com a nova senha (o código continua valendo). */
+/** Troca de senha: reembrulha a chave com a nova senha . */
 export async function rewrapWithPassword(userId: string, newPassword: string) {
   if (!(await hasLocalKey(userId))) return;
   const row = await keyRow(userId).catch(() => null);
@@ -148,12 +139,13 @@ export async function restoreWithLoginPassword(userId: string) {
     return false;
   }
 }
-export async function restoreWithCode(userId: string, code: string, newPassword?: string) {
+/** Senha mudou desde o backup: abre com a senha antiga e reembrulha com a atual. */
+export async function restoreWithOldPassword(userId: string, oldPassword: string, newPassword?: string) {
   const row = await keyRow(userId);
   if (!row) return false;
   let keyHex: string;
   try {
-    keyHex = await unwrap(userId, normalizeCode(code), row.wrapped_rc);
+    keyHex = await unwrap(userId, oldPassword, row.wrapped_pw);
   } catch {
     return false;
   }
