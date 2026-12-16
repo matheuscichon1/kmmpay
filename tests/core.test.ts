@@ -35,3 +35,17 @@ test('parcelas mensais', () => {
   assert.equal(addMonths('2026-11-10', 2), '2027-01-10');
   assert.equal(toISODate(fromISODate('2026-12-16')), '2026-12-16');
 });
+
+test('máscara de dinheiro', async () => {
+  const { maskMoney, parseAmount } = await import('../src/utils.ts');
+  assert.equal(maskMoney(''), '');
+  assert.equal(maskMoney('5'), '0,05');
+  assert.equal(maskMoney('115000'), '1.150,00');
+  assert.equal(maskMoney('1.150,00'), '1.150,00');
+  assert.equal(maskMoney('1.150,005'), '11.500,05');
+  assert.equal(maskMoney('00012'), '0,12');
+  assert.equal(maskMoney('R$ 8100000'), '81.000,00');
+  assert.equal(maskMoney('123456789012'), '1.234.567.890,12');
+  assert.equal(parseAmount(maskMoney('115000')), 1150);
+  assert.equal(maskMoney((1234.5).toFixed(2)), '1.234,50');
+});

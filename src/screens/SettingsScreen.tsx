@@ -6,7 +6,7 @@ import { BackupCard } from '../components/BackupCard';
 import CategoryManager from '../components/CategoryManager';
 import ChangePassword from '../components/ChangePassword';
 import { TextInput } from 'react-native';
-import { brl, parseAmount } from '../utils';
+import { brl, maskMoney, parseAmount } from '../utils';
 import LockSetup from '../components/LockSetup';
 import { Button, Card } from '../components/ui';
 import { PRIVACY_POLICY, TERMS } from '../legal';
@@ -148,7 +148,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <Text style={[s.title, { marginTop: 14 }]}>Limite anual de faturamento</Text>
         <Text style={s.hint}>Atual: {brl(settings.meiLimit)}. Confira o valor vigente com seu contador.</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
-          <TextInput placeholderTextColor={colors.muted} style={s.input} value={limitText} onChangeText={(t) => { setLimitText(t); setLimitErr(''); }} keyboardType="decimal-pad" placeholder="81.000,00" maxLength={14} />
+          <TextInput placeholderTextColor={colors.muted} style={s.input} value={limitText} onChangeText={(t) => { setLimitText(maskMoney(t)); setLimitErr(''); }} keyboardType="number-pad" placeholder="81.000,00" maxLength={14} />
           <Pressable hitSlop={8} onPress={async () => {
             const v = parseAmount(limitText);
             if (v < 1000 || v > 9_999_999) return setLimitErr('Informe um valor entre R$ 1.000 e R$ 9.999.999.');

@@ -6,7 +6,7 @@ import { isValidISODate, MAX_AMOUNT, MAX_DESC, sanitizeText } from '../security'
 import { TxInput, useStore } from '../store';
 import { colors } from '../theme';
 import { Transaction, TxType } from '../types';
-import { formatDate, fromISODate, parseAmount, toISODate, todayISO } from '../utils';
+import { formatDate, fromISODate, maskMoney, parseAmount, toISODate, todayISO } from '../utils';
 import { Button, Segmented } from './ui';
 
 interface Props {
@@ -43,7 +43,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     const t = editing?.type ?? defaultType;
     setType(t);
     setDescription(editing?.description ?? '');
-    setAmount(editing ? editing.amount.toFixed(2).replace('.', ',') : '');
+    setAmount(editing ? maskMoney(editing.amount.toFixed(2)) : '');
     setCategory(editing?.category ?? activeNames(t)[0] ?? '');
     const d = editing?.dueDate ?? todayISO();
     setDueDate(d);
@@ -159,7 +159,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         <TextInput placeholderTextColor={colors.muted} style={s.input} value={description} onChangeText={(t) => { setDescription(t); setError(''); }} placeholder="Ex.: Aluguel" maxLength={MAX_DESC} />
 
         <Text style={s.label}>Valor (R$)</Text>
-        <TextInput placeholderTextColor={colors.muted} style={s.input} value={amount} onChangeText={(t) => { setAmount(t); setError(''); }} keyboardType="decimal-pad" placeholder="0,00" maxLength={16} />
+        <TextInput placeholderTextColor={colors.muted} style={s.input} value={amount} onChangeText={(t) => { setAmount(maskMoney(t)); setError(''); }} keyboardType="number-pad" placeholder="0,00" maxLength={18} />
 
         <Text style={s.label}>Vencimento</Text>
         {Platform.OS === 'web' ? (

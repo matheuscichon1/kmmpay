@@ -50,3 +50,12 @@ export const daysUntil = (iso: string) =>
   Math.round((fromISODate(iso).getTime() - fromISODate(todayISO()).getTime()) / 86_400_000);
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/** Máscara de dinheiro enquanto digita: só dígitos, os dois últimos são centavos. "115000" → "1.150,00". */
+export function maskMoney(s: string): string {
+  const digits = s.replace(/\D/g, '').replace(/^0+/, '').slice(0, 13);
+  if (!digits) return '';
+  const p = digits.padStart(3, '0');
+  const int = p.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${int},${p.slice(-2)}`;
+}
