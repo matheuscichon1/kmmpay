@@ -17,7 +17,7 @@ interface Props {
 }
 
 export default function TxForm({ visible, onClose, editing, defaultType = 'despesa' }: Props) {
-  const { add, update, remove, reveal, categories, addCategory } = useStore();
+  const { add, update, remove, reveal, categories, addCategory, removeCategory, transactions } = useStore();
   const [newCat, setNewCat] = useState<string | null>(null);
   const [catErr, setCatErr] = useState('');
   const activeNames = (t: TxType) => categories.filter((c) => c.type === t && !c.archived).map((c) => c.name);
@@ -134,6 +134,23 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
 
   const accent = type === 'receita' ? colors.receita : colors.despesa;
 
+  /** Toque longo numa categoria: remove (sem uso) ou arquiva (com lançamentos). */
+  const askRemoveCat = (name: string) => {
+    const cat = categories.find((c) => c.type === type && c.name === name && !c.archived);
+    if (!cat) return;
+    if (categories.filter((c) => c.type === type && !c.archived).length <= 1) return Alert.alert('Não é possível', 'Mantenha ao menos uma categoria.');
+    const n = transactions.filter((t) => t.type === type && t.category === name).length;
+    Alert.alert(n ? 'Arquivar categoria' : 'Remover categoria',
+      n ? `"${name}" tem ${n} lançamento(s). Ela sai desta lista, mas o histórico continua.` : `Remover "${name}" da lista?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: n ? 'Arquivar' : 'Remover', style: 'destructive', onPress: async () => {
+          await removeCategory(cat.id);
+          if (category === name) setCategory(categories.find((c) => c.type === type && !c.archived && c.name !== name)?.name ?? '');
+        } },
+      ]);
+  };
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -183,10 +200,11 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         {showPicker && Platform.OS === 'ios' && <Button title="Confirmar data" outline onPress={() => setShowPicker(false)} />}
 
         <Text style={s.label}>Categoria</Text>
+        <Text style={[s.hint, { marginTop: -2, marginBottom: 6 }]}>Toque e segure uma categoria para removê-la.</Text>
         <View style={s.chips}>
           {/* ativas + a atual (se estiver arquivada, continua visível na edição) */}
           {[...new Set([...activeNames(type), ...(editing?.type === type && editing.category ? [editing.category] : [])])].map((c) => (
-            <Pressable key={c} onPress={() => setCategory(c)} style={[s.chip, category === c && { backgroundColor: accent, borderColor: accent }]}>
+            <Pressable key={c} onPress={() => setCategory(c)} onLongPress={() => askRemoveCat(c)} delayLongPress={450} style={[s.chip, category === c && { backgroundColor: accent, borderColor: accent }]}>
               <Text style={[s.chipText, category === c && { color: colors.onPrimary }]}>{c}</Text>
             </Pressable>
           ))}

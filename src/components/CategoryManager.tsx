@@ -34,6 +34,22 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
     setError('');
   };
 
+  const unused = active.filter((c) => !usage(c.name));
+  const removeUnused = () => {
+    // mantém ao menos uma categoria ativa para poder lançar
+    const keep = unused.length === active.length ? 1 : 0;
+    const targets = unused.slice(0, unused.length - keep);
+    if (!targets.length) return Alert.alert('Nada para remover', 'Todas as categorias têm lançamentos.');
+    Alert.alert(
+      'Remover categorias sem uso',
+      `Excluir ${targets.length} categoria(s) de ${type === 'receita' ? 'receita' : 'despesa'} sem nenhum lançamento?\n\n${targets.map((c) => c.name).join(', ')}`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: `Excluir ${targets.length}`, style: 'destructive', onPress: async () => { for (const c of targets) await removeCategory(c.id); } },
+      ],
+    );
+  };
+
   const confirmRemove = (id: string, name: string) => {
     const n = usage(name);
     Alert.alert(
@@ -75,6 +91,11 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
 
         <Card>
           <Text style={s.label}>Em uso ({active.length})</Text>
+          {unused.length > 0 && (
+            <Pressable onPress={removeUnused} hitSlop={6} style={{ marginBottom: 6 }}>
+              <Text style={[s.action, { color: colors.despesa, marginLeft: 0 }]}>Remover categorias sem uso ({unused.length})</Text>
+            </Pressable>
+          )}
           {active.map((c) => (
             <View key={c.id} style={s.row}>
               {editingId === c.id ? (
