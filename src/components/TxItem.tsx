@@ -1,11 +1,25 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useStore } from '../store';
 import { colors } from '../theme';
 import { Transaction } from '../types';
 import { brl, daysUntil, formatDate } from '../utils';
 
 export default function TxItem({ tx, onPress, onTogglePaid }: { tx: Transaction; onPress: () => void; onTogglePaid: () => void }) {
+  const { reveal } = useStore();
   const isR = tx.type === 'receita';
+  const copyPix = async () => {
+    try {
+      const k = (await reveal(tx)).pixKey;
+      if (!k) throw new Error();
+      await Clipboard.setStringAsync(k);
+      Alert.alert('Chave Pix copiada', `${tx.pixKeyMask}\n\nCole no app do banco. A área de transferência é limpa em 1 minuto.`);
+      setTimeout(async () => { if ((await Clipboard.getStringAsync().catch(() => '')) === k) Clipboard.setStringAsync('').catch(() => {}); }, 60000);
+    } catch {
+      Alert.alert('Chave Pix', 'Não foi possível ler a chave deste lançamento.');
+    }
+  };
   const d = daysUntil(tx.dueDate);
   let status = tx.paid ? (isR ? 'Recebido' : 'Pago') : d < 0 ? `Vencido há ${-d}d` : d === 0 ? 'Vence hoje' : `Vence em ${d}d`;
   const statusColor = tx.paid ? colors.receita : d < 0 ? colors.despesa : d <= 3 ? colors.warn : colors.muted;
@@ -26,6 +40,11 @@ export default function TxItem({ tx, onPress, onTogglePaid }: { tx: Transaction;
           </Text>
         )}
       </View>
+      {tx.pixKeyEnc ? (
+        <Pressable onPress={copyPix} hitSlop={8} style={({ pressed }) => [s.pix, pressed && { opacity: 0.6 }]} accessibilityLabel={`Copiar chave Pix de ${tx.description}`}>
+          <Text style={s.pixText}>Copiar Pix</Text>
+        </Pressable>
+      ) : null}
       <Text style={[s.amount, { color: isR ? colors.receita : colors.despesa }]}>
         {isR ? '+' : '−'} {brl(tx.amount)}
       </Text>
@@ -38,5 +57,7 @@ const s = StyleSheet.create({
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   desc: { fontSize: 15, fontWeight: '600', color: colors.text },
   meta: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  pix: { borderWidth: 1, borderColor: colors.primary, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  pixText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
   amount: { fontSize: 15, fontWeight: '700' },
 });

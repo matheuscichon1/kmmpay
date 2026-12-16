@@ -26,12 +26,28 @@ async function upload(req: Request) {
   if (!(await authorized(req))) return new Response('forbidden', { status: 403 });
   const path = new URL(req.url).searchParams.get('path') ?? '';
   if (!SAFE_PATH.test(path) || path.includes('..')) return new Response('bad path', { status: 400 });
+  // APK (grande demais para a função): devolve uma URL de envio assinada, de uso único
+  if (new URL(req.url).searchParams.get('signed') === '1') {
+    if (!/^apk\/kmmpay-[0-9]+\.apk$/.test(path)) return new Response('bad path', { status: 400 });
+    const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: true });
+    if (error || !data) return new Response('sign failed', { status: 500 });
+    return Response.json({ signedUrl: data.signedUrl });
+  }
   const body = new Uint8Array(await req.arrayBuffer());
   if (body.length > 20 * 1024 * 1024) return new Response('too large', { status: 413 });
   const type = req.headers.get('content-type') ?? '';
   const contentType = ALLOWED_TYPES.includes(type) ? type : 'application/octet-stream';
   // Anti-rollback: não aceita um manifesto mais antigo que o publicado
-  if (path.endsWith('latest.json')) {
+  if (path === 'apk/latest.json') {
+    try {
+      const next = JSON.parse(new TextDecoder().decode(body));
+      if (!Number.isInteger(next.versionCode) || !/^kmmpay-[0-9]+\.apk$/.test(next.file) || !/^[0-9a-f]{32}$/.test(next.md5)) throw 0;
+      const cur = await admin.storage.from(BUCKET).download(path);
+      if (cur.data && !(next.versionCode > JSON.parse(await cur.data.text()).versionCode)) return new Response('stale manifest', { status: 409 });
+    } catch {
+      return new Response('bad manifest', { status: 400 });
+    }
+  } else if (path.endsWith('latest.json')) {
     try {
       const next = JSON.parse(new TextDecoder().decode(body));
       const cur = await admin.storage.from(BUCKET).download(path);

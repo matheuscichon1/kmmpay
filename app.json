@@ -2,7 +2,7 @@
   "expo": {
     "name": "KMM Pay",
     "slug": "kmmpay",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
@@ -19,7 +19,8 @@
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",
         "USE_BIOMETRIC",
-        "USE_FINGERPRINT"
+        "USE_FINGERPRINT",
+        "REQUEST_INSTALL_PACKAGES"
       ],
       "allowBackup": false,
       "blockedPermissions": [
@@ -27,7 +28,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 6
+      "versionCode": 7
     },
     "plugins": [
       [
@@ -59,7 +60,7 @@
       "android"
     ],
     "scheme": "kmmpay",
-    "runtimeVersion": "4",
+    "runtimeVersion": "5",
     "updates": {
       "url": "https://hllrxbqfobuxuzcoeohe.supabase.co/functions/v1/updates",
       "enabled": true,

@@ -67,3 +67,16 @@ export function splitAmount(total: number, n: number): number[] {
   const rest = cents - base * n;
   return Array.from({ length: n }, (_, i) => (base + (i < rest ? 1 : 0)) / 100);
 }
+
+/** Busca sem acento e sem maiúsculas em descrição, favorecido, categoria, CPF/CNPJ mascarado e valor. */
+export function normalizeSearch(x: string) {
+  return x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+export function matchesSearch(t: { description: string; counterparty?: string; category: string; documentMask?: string; amount: number }, q: string) {
+  const n = normalizeSearch(q);
+  if (!n) return true;
+  const money = t.amount.toFixed(2).replace('.', ',');
+  const moneyThousands = t.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const hay = normalizeSearch([t.description, t.counterparty ?? '', t.category, t.documentMask ?? '', money, moneyThousands].join(' '));
+  return n.split(/\s+/).every((w) => hay.includes(w));
+}

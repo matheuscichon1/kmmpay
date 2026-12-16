@@ -61,3 +61,22 @@ test('parcelar: divide o total, soma exata, sobra nas primeiras', async () => {
     assert.equal(Math.round(p.reduce((a, b) => a + b, 0) * 100), Math.round(t * 100));
   }
 });
+
+test('busca: sem acento, várias palavras, valor', async () => {
+  const { matchesSearch } = await import('../src/utils');
+  const t = { description: 'Aluguel do galpão', counterparty: 'José Imóveis', category: 'Aluguel', documentMask: '***.982.247-**', amount: 1150 };
+  assert.ok(matchesSearch(t, 'galpao'));
+  assert.ok(matchesSearch(t, 'JOSE aluguel'));
+  assert.ok(matchesSearch(t, '1.150'));
+  assert.ok(matchesSearch(t, '1150,00'));
+  assert.ok(matchesSearch(t, ''));
+  assert.ok(!matchesSearch(t, 'energia'));
+});
+
+test('atualizador de APK: só oferece versão maior', async () => {
+  const { isNewer } = await import('../src/apkVersion');
+  assert.ok(isNewer({ versionCode: 8 }, 7));
+  assert.ok(!isNewer({ versionCode: 7 }, 7));
+  assert.ok(!isNewer({ versionCode: 6 }, 7));
+  assert.ok(!isNewer({ versionCode: 7.5 }, 7));
+});

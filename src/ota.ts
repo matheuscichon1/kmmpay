@@ -1,6 +1,7 @@
 import * as Updates from 'expo-updates';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
+import { checkApkUpdate } from './apkUpdate';
 
 /** Versão exibida em Ajustes: versão do APK + atualização pelo ar em uso. */
 export function versionLabel(): string {
@@ -11,6 +12,7 @@ export function versionLabel(): string {
 
 /** Procura atualização; se houver, baixa e oferece reiniciar. silent=true não avisa quando não há. */
 export async function checkForUpdate(silent = true) {
+  if (await checkApkUpdate(silent)) return; // versão nativa nova tem prioridade
   if (__DEV__ || !Updates.isEnabled) {
     if (!silent) Alert.alert('Atualizações', 'Disponível apenas no app instalado.');
     return;
