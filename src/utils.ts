@@ -59,3 +59,11 @@ export function maskMoney(s: string): string {
   const int = p.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `${int},${p.slice(-2)}`;
 }
+
+/** Divide um total em n parcelas em centavos; a sobra vai para as primeiras. 100,00 em 3x → 33,34 + 33,33 + 33,33. */
+export function splitAmount(total: number, n: number): number[] {
+  const cents = Math.round(total * 100);
+  const base = Math.floor(cents / n);
+  const rest = cents - base * n;
+  return Array.from({ length: n }, (_, i) => (base + (i < rest ? 1 : 0)) / 100);
+}

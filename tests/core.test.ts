@@ -49,3 +49,15 @@ test('máscara de dinheiro', async () => {
   assert.equal(parseAmount(maskMoney('115000')), 1150);
   assert.equal(maskMoney((1234.5).toFixed(2)), '1.234,50');
 });
+
+test('parcelar: divide o total, soma exata, sobra nas primeiras', async () => {
+  const { splitAmount } = await import('../src/utils.ts');
+  assert.deepEqual(splitAmount(10000, 10), Array(10).fill(1000));
+  assert.deepEqual(splitAmount(100, 3), [33.34, 33.33, 33.33]);
+  assert.deepEqual(splitAmount(0.05, 3), [0.02, 0.02, 0.01]);
+  for (const [t, n] of [[1234.57, 7], [99.99, 12], [1, 60]] as const) {
+    const p = splitAmount(t, n);
+    assert.equal(p.length, n);
+    assert.equal(Math.round(p.reduce((a, b) => a + b, 0) * 100), Math.round(t * 100));
+  }
+});

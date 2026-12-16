@@ -9,7 +9,7 @@ import { deleteCloudBackup, scheduleBackup, uploadBackup } from './backup';
 import { decrypt, destroyKey, encrypt, openJSON, sealJSON } from './crypto';
 import { sanitizeText } from './security';
 import { Category, DEFAULT_CATEGORIES, MAX_CATEGORY_NAME, SensitiveInput, Settings, Transaction, TxType } from './types';
-import { addMonths, todayISO, uid } from './utils';
+import { addMonths, todayISO, uid, splitAmount } from './utils';
 
 
 const DEFAULT_SETTINGS: Settings = { notificationsEnabled: true, daysBefore: 2, hour: 9, lockEnabled: false, biometricEnabled: false, meiLimit: 81000 };
@@ -40,7 +40,7 @@ interface Store {
   ready: boolean;
   transactions: Transaction[];
   settings: Settings;
-  add: (input: TxInput, repeatMonths?: number) => Promise<void>;
+  add: (input: TxInput, repeatMonths?: number, split?: boolean) => Promise<void>;
   update: (id: string, input: TxInput) => Promise<void>;
   remove: (id: string) => Promise<void>;
   togglePaid: (id: string) => Promise<void>;
@@ -170,12 +170,15 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     return r;
   };
 
-  const add = async ({ sensitive, ...input }: TxInput, repeatMonths = 1) => {
+  const add = async ({ sensitive, ...input }: TxInput, repeatMonths = 1, split = false) => {
     const sealed = await sealSensitive(sensitive);
     const created: Transaction[] = [];
-    for (let i = 0; i < Math.max(1, repeatMonths); i++) {
+    const n = Math.max(1, repeatMonths);
+    const amounts = split ? splitAmount(input.amount, n) : Array(n).fill(input.amount);
+    for (let i = 0; i < n; i++) {
       const tx: Transaction = {
         ...input,
+        amount: amounts[i],
         dueDate: addMonths(input.dueDate, i),
         paid: i === 0 ? input.paid : false,
         paidDate: i === 0 ? input.paidDate : undefined,

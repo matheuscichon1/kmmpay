@@ -6,7 +6,7 @@ import { isValidISODate, MAX_AMOUNT, MAX_DESC, sanitizeText } from '../security'
 import { TxInput, useStore } from '../store';
 import { colors } from '../theme';
 import { Transaction, TxType } from '../types';
-import { formatDate, fromISODate, maskMoney, parseAmount, toISODate, todayISO } from '../utils';
+import { brl, formatDate, fromISODate, maskMoney, parseAmount, splitAmount, toISODate, todayISO } from '../utils';
 import { Button, Segmented } from './ui';
 
 interface Props {
@@ -29,6 +29,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
   const [dateText, setDateText] = useState(formatDate(todayISO()));
   const [paid, setPaid] = useState(false);
   const [repeat, setRepeat] = useState('1');
+  const [split, setSplit] = useState(true);
   const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState('');
   const [counterparty, setCounterparty] = useState('');
@@ -50,6 +51,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     setDateText(formatDate(d));
     setPaid(editing?.paid ?? false);
     setRepeat('1');
+    setSplit(true);
     setError('');
     setCounterparty(editing?.counterparty ?? '');
     setNewCat(null);
@@ -101,7 +103,8 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
       return setError('Corrija os campos destacados.');
     }
     const rep = parseInt(repeat, 10);
-    if (!editing && (isNaN(rep) || rep < 1 || rep > 60)) return setError('Repetição deve ser entre 1 e 60 meses.');
+    if (!editing && (isNaN(rep) || rep < 1 || rep > 60)) return setError(split ? 'Parcelas devem ser entre 1 e 60.' : 'Repetição deve ser entre 1 e 60 meses.');
+    if (!editing && split && rep > 1 && value / rep < 0.01) return setError('Valor pequeno demais para tantas parcelas.');
     const input: TxInput = {
       type,
       description: desc,
@@ -115,7 +118,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
       sensitive: !editing || sensDirty ? { document: doc, pixKeyType: pixType, pixKey } : undefined,
     };
     if (editing) await update(editing.id, input);
-    else await add(input, Math.min(60, Math.max(1, parseInt(repeat, 10) || 1)));
+    else await add(input, Math.min(60, Math.max(1, parseInt(repeat, 10) || 1)), split);
     onClose();
   };
 
@@ -133,6 +136,18 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
   };
 
   const accent = type === 'receita' ? colors.receita : colors.despesa;
+
+  const installmentHint = () => {
+    const n = parseInt(repeat, 10) || 1;
+    const v = parseAmount(amount);
+    if (n <= 1) return 'Use 1 para lançamento único.';
+    if (!split) return `Cria ${n} lançamentos de ${v > 0 ? brl(v) : 'mesmo valor'}, um por mês (1/${n} a ${n}/${n}).`;
+    if (!(v > 0)) return `Divide o valor em ${n} parcelas mensais.`;
+    const parts = splitAmount(v, n);
+    return parts[0] === parts[n - 1]
+      ? `${n}x de ${brl(parts[0])}, um por mês. Total ${brl(v)}.`
+      : `1ª de ${brl(parts[0])} e ${n - 1}x de ${brl(parts[n - 1])}, um por mês. Total ${brl(v)}.`;
+  };
 
   /** Toque longo numa categoria: remove (sem uso) ou arquiva (com lançamentos). */
   const askRemoveCat = (name: string) => {
@@ -261,9 +276,18 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
 
         {!editing && (
           <>
-            <Text style={s.label}>Repetir mensalmente (nº de meses)</Text>
-            <TextInput placeholderTextColor={colors.muted} style={s.input} value={repeat} onChangeText={setRepeat} keyboardType="number-pad" maxLength={2} />
-            <Text style={s.hint}>Use 1 para lançamento único. Ex.: 12 cria parcelas de 1/12 a 12/12.</Text>
+            <Text style={s.label}>Parcelas</Text>
+            <Segmented
+              value={split ? 'split' : 'repeat'}
+              onChange={(v) => setSplit(v === 'split')}
+              options={[
+                { value: 'split', label: 'Parcelar o total', color: accent },
+                { value: 'repeat', label: 'Repetir o valor', color: accent },
+              ]}
+            />
+            <View style={{ height: 8 }} />
+            <TextInput placeholderTextColor={colors.muted} style={s.input} value={repeat} onChangeText={(t) => setRepeat(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={2} placeholder="1" />
+            <Text style={s.hint}>{installmentHint()}</Text>
           </>
         )}
 
