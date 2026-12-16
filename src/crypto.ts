@@ -48,3 +48,23 @@ export async function destroyKey(userId: string) {
   await SecureStore.deleteItemAsync(keyName(userId));
   if (cached?.userId === userId) cached = null;
 }
+
+/* ---------- Banco local inteiro cifrado ----------
+ * Lançamentos, categorias e ajustes são gravados no AsyncStorage já cifrados com a mesma chave.
+ * O nome do registro entra no dado associado: trocar o conteúdo de um registro por outro falha. */
+export async function sealJSON(userId: string, slot: string, data: unknown): Promise<string> {
+  const key = await getKey(userId);
+  const nonce = Crypto.getRandomBytes(12);
+  const ct = gcm(key, nonce, utf8ToBytes(`${userId}|${slot}`)).encrypt(utf8ToBytes(JSON.stringify(data)));
+  return `${PREFIX}${bytesToHex(nonce)}:${bytesToHex(ct)}`;
+}
+
+/** Lê um registro. Dados antigos em texto puro são aceitos uma vez e regravados cifrados. */
+export async function openJSON(userId: string, slot: string, raw: string | null): Promise<string | null> {
+  if (raw == null) return null;
+  if (!isEncrypted(raw)) return raw; // legado: o app regrava cifrado em seguida
+  const [nonceHex, ctHex] = raw.slice(PREFIX.length).split(':');
+  const key = await getKey(userId);
+  const pt = gcm(key, hexToBytes(nonceHex), utf8ToBytes(`${userId}|${slot}`)).decrypt(hexToBytes(ctHex));
+  return new TextDecoder().decode(pt);
+}

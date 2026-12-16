@@ -5,7 +5,7 @@ import { cancelIds, requestPermission, rescheduleAll, scheduleForTransaction } f
 import { deleteAccount } from './auth';
 import { parseStoredTransactions, removePin } from './security';
 import { maskDocument, maskPixKey, normalizePixKey, onlyDigits } from './br';
-import { decrypt, destroyKey, encrypt } from './crypto';
+import { decrypt, destroyKey, encrypt, openJSON, sealJSON } from './crypto';
 import { sanitizeText } from './security';
 import { Category, DEFAULT_CATEGORIES, MAX_CATEGORY_NAME, SensitiveInput, Settings, Transaction, TxType } from './types';
 import { addMonths, todayISO, uid } from './utils';
@@ -67,7 +67,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   const persistCats = async (cats: Category[]) => {
     catRef.current = cats;
     setCategories(cats);
-    await AsyncStorage.setItem(CAT_KEY, JSON.stringify(cats));
+    await AsyncStorage.setItem(CAT_KEY, await sealJSON(userId, 'categories', cats));
   };
   const [ready, setReady] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -78,12 +78,23 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   const persist = useCallback(async (txs: Transaction[]) => {
     txRef.current = txs;
     setTransactions(txs);
-    await AsyncStorage.setItem(TX_KEY, JSON.stringify(txs));
+    await AsyncStorage.setItem(TX_KEY, await sealJSON(userId, 'transactions', txs));
   }, []);
 
   useEffect(() => {
     (async () => {
-      const [rawTx, rawS, rawC] = await Promise.all([AsyncStorage.getItem(TX_KEY), AsyncStorage.getItem(SETTINGS_KEY), AsyncStorage.getItem(CAT_KEY)]);
+      // Abre cada registro cifrado. Se algum não decifrar (adulterado ou chave perdida),
+      // guarda o original à parte e segue vazio, sem travar o app.
+      const open = async (k: string, slot: string) => {
+        const raw = await AsyncStorage.getItem(k);
+        try {
+          return await openJSON(userId, slot, raw);
+        } catch {
+          if (raw) await AsyncStorage.setItem(`${k}.ilegivel`, raw);
+          return null;
+        }
+      };
+      const [rawTx, rawS, rawC] = await Promise.all([open(TX_KEY, 'transactions'), open(SETTINGS_KEY, 'settings'), open(CAT_KEY, 'categories')]);
       let s: Settings = DEFAULT_SETTINGS;
       try {
         const p = rawS ? JSON.parse(rawS) : {};
@@ -98,6 +109,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       } catch {}
       settingsRef.current = s;
       setSettings(s);
+      await AsyncStorage.setItem(SETTINGS_KEY, await sealJSON(userId, 'settings', s)); // regrava cifrado
       let txs: Transaction[] = parseStoredTransactions(rawTx);
       let cats = parseCategories(rawC) ?? seedCategories();
       // categorias usadas em lançamentos antigos que não estão no cadastro passam a existir
@@ -196,7 +208,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   const saveSettings = async (s: Settings) => {
     settingsRef.current = s;
     setSettings(s);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    await AsyncStorage.setItem(SETTINGS_KEY, await sealJSON(userId, 'settings', s));
     if (s.notificationsEnabled) await requestPermission();
     await persist(await rescheduleAll(txRef.current, s));
   };
