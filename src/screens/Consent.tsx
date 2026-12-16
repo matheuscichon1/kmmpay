@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Logo } from '../components/Logo';
+import { BrandStacked } from '../components/Logo';
 import { Button } from '../components/ui';
 import { PRIVACY_POLICY, TERMS } from '../legal';
 import { colors } from '../theme';
@@ -13,7 +13,7 @@ export default function Consent({ onAccept }: { onAccept: () => void }) {
 
   return (
     <View style={s.root}>
-      <Logo height={40} style={{ marginBottom: 16 }} />
+      <BrandStacked size={56} style={{ alignSelf: 'flex-start', alignItems: 'flex-start', marginBottom: 16 }} />
       <Text style={s.title}>Bem-vindo ao KMM Pay</Text>
       <Text style={s.sub}>Antes de começar, leia como tratamos seus dados.</Text>
       <View style={s.tabs}>

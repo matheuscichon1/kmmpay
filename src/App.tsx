@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { isFreshInteractiveLogin, isRecovering, logout, onRecoveryFinished } from './auth';
 import { supabase } from './supabase';
-import { Logo } from './components/Logo';
+import { BrandInline } from './components/Logo';
 import TxForm from './components/TxForm';
 import { getConsent, hasPin, saveConsent } from './security';
 import { consumeThemeReload, setUnlockedNow } from './themeReload';
@@ -33,7 +33,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'dashboard' | 'lancamentos' | 'lembretes' | 'ajustes';
 const TABS: { key: Tab; label: string; icon: IconName; title: string }[] = [
-  { key: 'dashboard', label: 'Painel', icon: 'painel', title: 'Dashboard' },
+  { key: 'dashboard', label: 'Painel', icon: 'painel', title: 'Painel' },
   { key: 'lancamentos', label: 'Lançamentos', icon: 'lancamentos', title: 'Lançamentos' },
   { key: 'lembretes', label: 'Contas', icon: 'contas', title: 'Contas a pagar e receber' },
   { key: 'ajustes', label: 'Ajustes', icon: 'ajustes', title: 'Ajustes' },
@@ -120,7 +120,7 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
     <View style={[s.root, { paddingTop: Math.max(insets.top, 24) + 8 }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={s.topbar}>
-        <Logo height={26} />
+        <BrandInline right={new Date().toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '').replace(' de ', ' ')} />
       </View>
       <Text style={s.header}>{TABS.find((t) => t.key === tab)!.title}</Text>
       <View style={{ flex: 1 }}>
@@ -196,8 +196,8 @@ export default function App() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingTop: 36 },
-  topbar: { paddingHorizontal: 16, paddingVertical: 6 },
-  header: { fontSize: 22, fontWeight: '800', color: colors.text, paddingHorizontal: 16, paddingTop: 4 },
+  topbar: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  header: { fontSize: 15, fontWeight: '700', color: colors.muted, paddingHorizontal: 16, paddingTop: 12 },
   fab: {
     position: 'absolute', right: 20, bottom: 84, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },

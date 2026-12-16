@@ -1,7 +1,7 @@
 import { Icon } from '../components/Icon';
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { LogoIcon } from '../components/Logo';
+import { BrandStacked } from '../components/Logo';
 import PatternPad from '../components/PatternPad';
 import PinPad from '../components/PinPad';
 import { authenticateBiometric, biometricLabel, biometricTypes, getLockKind, LockKind, patternToString, removePin, verifySecret } from '../security';
@@ -50,7 +50,7 @@ export default function Lock({ onUnlock, biometric, onUsePassword }: { onUnlock:
 
   return (
     <View style={s.root}>
-      <LogoIcon size={72} />
+      <BrandStacked size={72} />
       <Text style={s.title}>{kind === 'pattern' ? 'Desenhe seu padrão' : 'Digite seu PIN'}</Text>
       <Text style={s.msg}>{msg || ' '}</Text>
       {kind === 'pattern' ? (

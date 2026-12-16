@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { discardCloudBackup, forgetLoginPassword, needsRestore, peekLoginPassword, restoreWithLoginPassword, restoreWithOldPassword } from '../backup';
-import { Logo } from '../components/Logo';
+import { BrandStacked } from '../components/Logo';
 import { PasswordField } from '../components/PasswordField';
 import { Button } from '../components/ui';
 import { colors } from '../theme';
@@ -55,7 +55,7 @@ export function RestoreGate({ userId, children }: { userId: string; children: Re
     );
   return (
     <ScrollView contentContainerStyle={s.root} keyboardShouldPersistTaps="handled">
-      <Logo height={30} />
+      <BrandStacked size={56} />
       <Text style={s.h1}>Recuperar seus dados</Text>
       <Text style={s.text}>
         Encontramos um backup desta conta, mas a senha mudou desde que ele foi feito. Digite a senha que você usava antes da troca para abrir seus dados.

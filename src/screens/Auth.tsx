@@ -4,7 +4,7 @@ import {
   cancelLinkRecovery, finishLinkRecovery, isLinkRecoveryPending, isStrongPassword, onLinkRecovery, login, OTP_LENGTH, passwordChecks, requestPasswordReset, RESEND_COOLDOWN_S,
   resendSignUpCode, resetPassword, signUp, validateEmail, validateName, validateOtp,
 } from '../auth';
-import { Logo } from '../components/Logo';
+import { BrandStacked } from '../components/Logo';
 import { fieldStyles, PasswordField, PasswordRules } from '../components/PasswordField';
 import { Button } from '../components/ui';
 import { colors } from '../theme';
@@ -134,7 +134,7 @@ export default function Auth() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding">
       <ScrollView contentContainerStyle={s.root} keyboardShouldPersistTaps="handled">
-        <Logo height={40} style={{ alignSelf: 'center', marginBottom: 24 }} />
+        <BrandStacked size={72} style={{ marginBottom: 24 }} />
         <Text style={s.h1}>{titles[mode]}</Text>
         {mode === 'forgot' && <Text style={s.text}>Informe o e-mail da conta. Enviaremos um link para você criar uma nova senha.</Text>}
         {!!info && <Text style={s.info}>{info}</Text>}
