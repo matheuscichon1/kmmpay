@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View, KeyboardAvoidingView } from 'react-native';
 import { getProfile } from '../auth';
 import { BackupCard } from '../components/BackupCard';
 import CategoryManager from '../components/CategoryManager';
@@ -132,7 +132,8 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
       <Text style={[s.section, { marginTop: 0 }]}>Conta</Text>
       <Card>
         <Text style={s.title}>{profile?.name}</Text>
@@ -147,7 +148,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <Text style={[s.title, { marginTop: 14 }]}>Limite anual de faturamento</Text>
         <Text style={s.hint}>Atual: {brl(settings.meiLimit)}. Confira o valor vigente com seu contador.</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
-          <TextInput style={s.input} value={limitText} onChangeText={(t) => { setLimitText(t); setLimitErr(''); }} keyboardType="decimal-pad" placeholder="81.000,00" maxLength={14} />
+          <TextInput placeholderTextColor={colors.muted} style={s.input} value={limitText} onChangeText={(t) => { setLimitText(t); setLimitErr(''); }} keyboardType="decimal-pad" placeholder="81.000,00" maxLength={14} />
           <Pressable hitSlop={8} onPress={async () => {
             const v = parseAmount(limitText);
             if (v < 1000 || v > 9_999_999) return setLimitErr('Informe um valor entre R$ 1.000 e R$ 9.999.999.');
@@ -273,13 +274,16 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
       <ChangePassword visible={pwOpen} onClose={() => setPwOpen(false)} />
       {setupKind && <LockSetup kind={setupKind} visible onDone={onLockSaved} onCancel={() => setSetupKind(null)} />}
       <Modal visible={!!doc} animationType="slide" onRequestClose={() => setDoc(null)}>
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 48 }}>
-          <Text style={{ color: colors.text, lineHeight: 20 }}>{doc}</Text>
-          <View style={{ height: 16 }} />
-          <Button title="Fechar documento" onPress={() => setDoc(null)} />
-        </ScrollView>
+        <View style={{ flex: 1, backgroundColor: colors.bg }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 48 }}>
+            <Text style={{ color: colors.text, lineHeight: 20 }}>{doc}</Text>
+            <View style={{ height: 16 }} />
+            <Button title="Fechar documento" onPress={() => setDoc(null)} />
+          </ScrollView>
+        </View>
       </Modal>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

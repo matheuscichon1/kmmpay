@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from 'react-native';
 import { useStore } from '../store';
 import { colors } from '../theme';
 import { MAX_CATEGORY_NAME, TxType } from '../types';
@@ -50,7 +50,9 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 48, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+<ScrollView contentContainerStyle={{ padding: 16, paddingTop: 48, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <Pressable onPress={onClose} hitSlop={10}><Text style={{ color: colors.primary, fontSize: 16 }}>Fechar</Text></Pressable>
         <Text style={s.h1}>Categorias</Text>
         <Segmented
@@ -64,7 +66,7 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
 
         <Card style={{ marginTop: 12 }}>
           <Text style={s.label}>Nova categoria de {type === 'receita' ? 'receita' : 'despesa'}</Text>
-          <TextInput style={s.input} value={newName} onChangeText={(t) => { setNewName(t); setError(''); }} maxLength={MAX_CATEGORY_NAME}
+          <TextInput placeholderTextColor={colors.muted} style={s.input} value={newName} onChangeText={(t) => { setNewName(t); setError(''); }} maxLength={MAX_CATEGORY_NAME}
             placeholder={type === 'receita' ? 'Ex.: Encomendas' : 'Ex.: Embalagens'} onSubmitEditing={create} returnKeyType="done" />
           <View style={{ height: 10 }} />
           <Button title="Adicionar categoria" color={type === 'receita' ? colors.receita : colors.despesa} onPress={create} />
@@ -77,7 +79,7 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
             <View key={c.id} style={s.row}>
               {editingId === c.id ? (
                 <>
-                  <TextInput style={[s.input, { flex: 1 }]} value={editName} onChangeText={(t) => { setEditName(t); setError(''); }} maxLength={MAX_CATEGORY_NAME} autoFocus onSubmitEditing={saveRename} />
+                  <TextInput placeholderTextColor={colors.muted} style={[s.input, { flex: 1 }]} value={editName} onChangeText={(t) => { setEditName(t); setError(''); }} maxLength={MAX_CATEGORY_NAME} autoFocus onSubmitEditing={saveRename} />
                   <Pressable onPress={saveRename} hitSlop={8}><Text style={s.action}>Salvar</Text></Pressable>
                   <Pressable onPress={() => setEditingId(null)} hitSlop={8}><Text style={[s.action, { color: colors.muted }]}>Cancelar</Text></Pressable>
                 </>
@@ -110,6 +112,8 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
           </Card>
         )}
       </ScrollView>
+    </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

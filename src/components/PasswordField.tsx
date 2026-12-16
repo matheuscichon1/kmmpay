@@ -9,7 +9,7 @@ export function PasswordField({ label, ...props }: TextInputProps & { label: str
     <>
       <Text style={s.label}>{label}</Text>
       <View style={s.wrap}>
-        <TextInput
+        <TextInput placeholderTextColor={colors.muted}
           {...props}
           style={s.input}
           secureTextEntry={!show}

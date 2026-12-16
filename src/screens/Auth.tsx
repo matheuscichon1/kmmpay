@@ -132,7 +132,7 @@ export default function Auth() {
   const showEmail = mode !== 'confirm' && mode !== 'reset' && mode !== 'newpass';
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="height">
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding">
       <ScrollView contentContainerStyle={s.root} keyboardShouldPersistTaps="handled">
         <Logo height={40} style={{ alignSelf: 'center', marginBottom: 24 }} />
         <Text style={s.h1}>{titles[mode]}</Text>
@@ -142,7 +142,7 @@ export default function Auth() {
         {mode === 'register' && (
           <>
             <Text style={fieldStyles.label}>Nome</Text>
-            <TextInput style={fieldStyles.input} value={name} onChangeText={(t) => { setName(t); clear('name'); }} maxLength={60} autoComplete="name"
+            <TextInput placeholderTextColor={colors.muted} style={fieldStyles.input} value={name} onChangeText={(t) => { setName(t); clear('name'); }} maxLength={60} autoComplete="name"
               onBlur={() => name && setErrors((e) => ({ ...e, name: validateName(name) ?? '' }))} />
             {!!errors.name && <Text style={s.err}>{errors.name}</Text>}
           </>
@@ -151,7 +151,7 @@ export default function Auth() {
         {showEmail && (
           <>
             <Text style={fieldStyles.label}>E-mail</Text>
-            <TextInput style={fieldStyles.input} value={email} onChangeText={(t) => { setEmail(t); clear('email'); }} keyboardType="email-address" autoCapitalize="none"
+            <TextInput placeholderTextColor={colors.muted} style={fieldStyles.input} value={email} onChangeText={(t) => { setEmail(t); clear('email'); }} keyboardType="email-address" autoCapitalize="none"
               autoCorrect={false} autoComplete="email" maxLength={254} onBlur={() => email && setErrors((e) => ({ ...e, email: validateEmail(email) ?? '' }))} />
             {!!errors.email && <Text style={s.err}>{errors.email}</Text>}
           </>
@@ -173,7 +173,7 @@ export default function Auth() {
         {mode === 'reset' && (
           <>
             <Text style={fieldStyles.label}>Código recebido por e-mail</Text>
-            <TextInput style={[fieldStyles.input, s.otp]} value={code} onChangeText={(t) => { setCode(t.replace(/\D/g, '')); clear('code'); }}
+            <TextInput placeholderTextColor={colors.muted} style={[fieldStyles.input, s.otp]} value={code} onChangeText={(t) => { setCode(t.replace(/\D/g, '')); clear('code'); }}
               keyboardType="number-pad" maxLength={OTP_LENGTH} autoComplete="one-time-code" textContentType="oneTimeCode" placeholder={'•'.repeat(OTP_LENGTH)} />
             {!!errors.code && <Text style={s.err}>{errors.code}</Text>}
             <Pressable disabled={cooldown > 0 || busy} onPress={resend} style={{ marginTop: 10 }}>

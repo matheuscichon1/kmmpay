@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View , KeyboardAvoidingView } from 'react-native';
 import { changePassword, getProfile, passwordChecks } from '../auth';
 import { colors } from '../theme';
 import { PasswordField, PasswordRules } from './PasswordField';
@@ -31,7 +31,9 @@ export default function ChangePassword({ visible, onClose }: { visible: boolean;
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 48 }} keyboardShouldPersistTaps="handled">
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+<ScrollView contentContainerStyle={{ padding: 20, paddingTop: 48 }} keyboardShouldPersistTaps="handled">
         <Pressable onPress={onClose} hitSlop={10}><Text style={{ color: colors.primary, fontSize: 16 }}>Fechar</Text></Pressable>
         <Text style={s.h1}>Alterar senha</Text>
         {ok ? (
@@ -51,6 +53,8 @@ export default function ChangePassword({ visible, onClose }: { visible: boolean;
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

@@ -43,11 +43,13 @@ export default function LockSetup({ kind, visible, onDone, onCancel }: { kind: L
   const what = kind === 'pin' ? 'PIN de 6 dígitos' : 'padrão de desbloqueio';
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onCancel}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={s.root}>
         <Pressable onPress={onCancel} style={s.cancel} hitSlop={10}><Text style={{ color: colors.primary, fontSize: 16 }}>Cancelar</Text></Pressable>
         <Text style={s.title}>{first ? `Confirme o ${kind === 'pin' ? 'PIN' : 'padrão'}` : `Crie um ${what}`}</Text>
         <Text style={s.msg}>{msg || ' '}</Text>
         {kind === 'pin' ? <PinPad value={value} onChange={onPin} length={6} /> : <View style={{ marginTop: 16 }}><PatternPad onComplete={onPattern} error={!!msg} /></View>}
+      </View>
       </View>
     </Modal>
   );

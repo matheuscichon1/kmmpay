@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View , KeyboardAvoidingView } from 'react-native';
 import { formatDocument, PIX_TYPES, PixKeyType, validateDocument, validatePixKey } from '../br';
 import { isValidISODate, MAX_AMOUNT, MAX_DESC, sanitizeText } from '../security';
 import { TxInput, useStore } from '../store';
@@ -136,6 +136,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={s.header}>
         <Pressable onPress={onClose} hitSlop={10}>
           <Text style={s.cancel}>Cancelar</Text>
@@ -143,7 +144,8 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         <Text style={s.title}>{editing ? 'Editar lançamento' : 'Novo lançamento'}</Text>
         <View style={{ width: 70 }} />
       </View>
-      <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+<ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <Segmented
           value={type}
           onChange={changeType}
@@ -154,14 +156,14 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         />
 
         <Text style={s.label}>Descrição</Text>
-        <TextInput style={s.input} value={description} onChangeText={(t) => { setDescription(t); setError(''); }} placeholder="Ex.: Aluguel" maxLength={MAX_DESC} />
+        <TextInput placeholderTextColor={colors.muted} style={s.input} value={description} onChangeText={(t) => { setDescription(t); setError(''); }} placeholder="Ex.: Aluguel" maxLength={MAX_DESC} />
 
         <Text style={s.label}>Valor (R$)</Text>
-        <TextInput style={s.input} value={amount} onChangeText={(t) => { setAmount(t); setError(''); }} keyboardType="decimal-pad" placeholder="0,00" maxLength={16} />
+        <TextInput placeholderTextColor={colors.muted} style={s.input} value={amount} onChangeText={(t) => { setAmount(t); setError(''); }} keyboardType="decimal-pad" placeholder="0,00" maxLength={16} />
 
         <Text style={s.label}>Vencimento</Text>
         {Platform.OS === 'web' ? (
-          <TextInput style={s.input} value={dateText} onChangeText={onWebDate} placeholder="DD/MM/AAAA" />
+          <TextInput placeholderTextColor={colors.muted} style={s.input} value={dateText} onChangeText={onWebDate} placeholder="DD/MM/AAAA" />
         ) : (
           <Pressable style={s.input} onPress={() => setShowPicker(true)}>
             <Text style={{ fontSize: 16, color: colors.text }}>{formatDate(dueDate)}</Text>
@@ -196,7 +198,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         </View>
         {newCat !== null && (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
-            <TextInput style={[s.input, { flex: 1 }]} value={newCat} onChangeText={(t) => { setNewCat(t); setCatErr(''); }} autoFocus maxLength={40} placeholder="Nome da categoria" />
+            <TextInput placeholderTextColor={colors.muted} style={[s.input, { flex: 1, minWidth: 0 }]} value={newCat} onChangeText={(t) => { setNewCat(t); setCatErr(''); }} autoFocus maxLength={40} placeholder="Nome da categoria" />
             <Pressable hitSlop={8} onPress={async () => {
               const r = await addCategory(type, newCat);
               if (!r.ok) return setCatErr(r.error);
@@ -209,10 +211,10 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         {!!catErr && <Text style={s.fieldErr}>{catErr}</Text>}
 
         <Text style={s.label}>{type === 'receita' ? 'Pagador' : 'Favorecido'} (opcional)</Text>
-        <TextInput style={s.input} value={counterparty} onChangeText={setCounterparty} maxLength={MAX_DESC} placeholder="Nome da pessoa ou empresa" />
+        <TextInput placeholderTextColor={colors.muted} style={s.input} value={counterparty} onChangeText={setCounterparty} maxLength={MAX_DESC} placeholder="Nome da pessoa ou empresa" />
 
         <Text style={s.label}>CPF ou CNPJ (opcional)</Text>
-        <TextInput style={[s.input, fieldErr.doc && s.inputErr]} value={doc} onChangeText={onDoc} keyboardType="number-pad" maxLength={18}
+        <TextInput placeholderTextColor={colors.muted} style={[s.input, fieldErr.doc && s.inputErr]} value={doc} onChangeText={onDoc} keyboardType="number-pad" maxLength={18}
           placeholder="000.000.000-00" autoComplete="off" importantForAutofill="no"
           onBlur={() => setFieldErr((e) => ({ ...e, doc: validateDocument(doc) ?? undefined }))} />
         {!!fieldErr.doc && <Text style={s.fieldErr}>{fieldErr.doc}</Text>}
@@ -226,7 +228,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
             </Pressable>
           ))}
         </View>
-        <TextInput style={[s.input, { marginTop: 8 }, fieldErr.pix && s.inputErr]} value={pixKey} onChangeText={onPix} autoCapitalize="none" autoCorrect={false}
+        <TextInput placeholderTextColor={colors.muted} style={[s.input, { marginTop: 8 }, fieldErr.pix && s.inputErr]} value={pixKey} onChangeText={onPix} autoCapitalize="none" autoCorrect={false}
           autoComplete="off" importantForAutofill="no" maxLength={pixType === 'aleatoria' ? 36 : 77}
           keyboardType={pixType === 'cpf' || pixType === 'cnpj' ? 'number-pad' : pixType === 'telefone' ? 'phone-pad' : pixType === 'email' ? 'email-address' : 'default'}
           placeholder={{ cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', email: 'nome@empresa.com', telefone: '(11) 91234-5678', aleatoria: '123e4567-e89b-...' }[pixType]}
@@ -242,7 +244,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         {!editing && (
           <>
             <Text style={s.label}>Repetir mensalmente (nº de meses)</Text>
-            <TextInput style={s.input} value={repeat} onChangeText={setRepeat} keyboardType="number-pad" maxLength={2} />
+            <TextInput placeholderTextColor={colors.muted} style={s.input} value={repeat} onChangeText={setRepeat} keyboardType="number-pad" maxLength={2} />
             <Text style={s.hint}>Use 1 para lançamento único. Ex.: 12 cria parcelas de 1/12 a 12/12.</Text>
           </>
         )}
@@ -257,6 +259,8 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -265,7 +269,7 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
   cancel: { color: colors.primary, fontSize: 16, width: 70 },
   title: { fontSize: 17, fontWeight: '700', color: colors.text },
-  body: { padding: 16, paddingBottom: 48 },
+  body: { padding: 16, paddingBottom: 160 },
   label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 16, marginBottom: 6 },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, fontSize: 16, backgroundColor: colors.card, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
