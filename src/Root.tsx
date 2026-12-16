@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Appearance } from 'react-native';
+import { Appearance, AppState } from 'react-native';
+import { markThemeReload } from './themeReload';
 import * as Updates from 'expo-updates';
 import { applyTheme, isDark, normalizeMode, resolveMode, THEME_KEY, themeMode } from './theme';
 
@@ -15,7 +16,7 @@ export default function Root() {
     })();
     // No modo automático, segue a troca claro/escuro do celular com o app aberto
     const sub = Appearance.addChangeListener(() => {
-      if (themeMode === 'system' && (resolveMode('system') === 'amoled') !== isDark) Updates.reloadAsync().catch(() => {});
+      if (themeMode === 'system' && (resolveMode('system') === 'amoled') !== isDark && AppState.currentState === 'active') markThemeReload().finally(() => Updates.reloadAsync().catch(() => {}));
     });
     return () => sub.remove();
   }, []);

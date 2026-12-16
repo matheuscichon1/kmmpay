@@ -11,6 +11,7 @@ import LockSetup from '../components/LockSetup';
 import { Button, Card } from '../components/ui';
 import { PRIVACY_POLICY, TERMS } from '../legal';
 import { biometricLabel, biometricTypes, getConsent, getLockKind, LockKind, removePin } from '../security';
+import { markThemeReload } from '../themeReload';
 import { useStore } from '../store';
 import { checkForUpdate, versionLabel } from '../ota';
 import { hasExactAlarms, openBatterySettings, requestExactAlarms, scheduleTimingTest } from '../notifications';
@@ -40,6 +41,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   const setTheme = async (m: ThemeMode) => {
     if (m === themeMode) return;
     await AsyncStorage.setItem(THEME_KEY, m);
+    await markThemeReload();
     try { await Updates.reloadAsync(); } catch { DevSettings.reload(); }
   };
   const THEMES: { k: ThemeMode; label: string }[] = [

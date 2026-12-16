@@ -27,3 +27,14 @@ test('banco local cifrado: sem texto puro, sem troca entre registros e contas, a
   await destroyKey('user-a');
   await assert.rejects(openJSON('user-a', 'transactions', blob)); // chave destruída
 });
+
+test('reinício por troca de tema: só pula o PIN se estava desbloqueado, uma vez, por 15 s', async () => {
+  const sec = await import('../src/themeReload.ts');
+  sec.setUnlockedNow(false);
+  await sec.markThemeReload();
+  assert.equal(await sec.consumeThemeReload(), false); // bloqueado: não marca
+  sec.setUnlockedNow(true);
+  await sec.markThemeReload();
+  assert.equal(await sec.consumeThemeReload(), true);
+  assert.equal(await sec.consumeThemeReload(), false); // vale uma vez só
+});

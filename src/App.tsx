@@ -15,6 +15,7 @@ import { supabase } from './supabase';
 import { Logo } from './components/Logo';
 import TxForm from './components/TxForm';
 import { getConsent, hasPin, saveConsent } from './security';
+import { consumeThemeReload, setUnlockedNow } from './themeReload';
 import Auth from './screens/Auth';
 import Consent from './screens/Consent';
 import Dashboard from './screens/Dashboard';
@@ -60,12 +61,15 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
     (async () => {
       const pin = await hasPin();
       pinRef.current = pin;
-      setLocked(!freshLogin && pin);
+      const themeReload = await consumeThemeReload();
+      setLocked(!freshLogin && !themeReload && pin);
     })();
   }, [ready]);
 
   // Procura atualização pelo ar depois do desbloqueio
   useEffect(() => { if (ready) registerDailyBackup().catch(() => {}); }, [ready]);
+  const lockedRef = useRef(locked);
+  useEffect(() => { lockedRef.current = locked; setUnlockedNow(locked === false); }, [locked]);
   useEffect(() => { if (ready && locked === false) checkForUpdate(true); }, [ready, locked]);
 
   // Uma vez: pede a permissão de horário exato para os lembretes não atrasarem
@@ -88,12 +92,14 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
       setHidden(st === 'background');
       if (st === 'background') {
         bgAt.current = Date.now();
+        setUnlockedNow(false);
         hasPin().then((p) => (pinRef.current = p));
       }
       if (st === 'active' && bgAt.current && pinRef.current) {
         const away = Date.now() - bgAt.current;
         if (away > AUTO_LOCK_MS || away < 0) setLocked(true); // relógio voltou: bloqueia
-      }
+        else if (lockedRef.current === false) setUnlockedNow(true);
+      } else if (st === 'active' && lockedRef.current === false) setUnlockedNow(true);
     });
     return () => sub.remove();
   }, []);
