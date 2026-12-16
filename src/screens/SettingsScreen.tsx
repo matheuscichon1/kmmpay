@@ -290,6 +290,6 @@ const s = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 13 },
   section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 24, marginBottom: 8 },
   link: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
-  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: colors.card, color: colors.text },
+  input: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: colors.card, color: colors.text },
   linkText: { fontSize: 15, color: colors.primary, fontWeight: '600' },
 });
