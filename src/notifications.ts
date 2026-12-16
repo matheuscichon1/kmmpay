@@ -37,6 +37,9 @@ async function scheduleAt(date: Date, title: string, body: string, data: Record<
   });
 }
 
+const HORIZON_DAYS = 45;
+const MAX_TX = 150;
+
 /** Agenda os lembretes (N dias antes e no dia do vencimento) de um lançamento em aberto. */
 export async function scheduleForTransaction(tx: Transaction, s: Settings): Promise<string[]> {
   if (Platform.OS === 'web' || !s.notificationsEnabled || tx.paid) return [];
@@ -46,6 +49,9 @@ export async function scheduleForTransaction(tx: Transaction, s: Settings): Prom
   const ids: string[] = [];
 
   const due = fromISODate(tx.dueDate);
+  const horizon = new Date();
+  horizon.setDate(horizon.getDate() + HORIZON_DAYS);
+  if (due > horizon) return []; // agendado depois, quando entrar na janela
   due.setHours(s.hour, 0, 0, 0);
 
   if (s.daysBefore > 0) {
@@ -78,8 +84,21 @@ export async function cancelIds(ids: string[]) {
 export async function rescheduleAll(txs: Transaction[], s: Settings): Promise<Transaction[]> {
   if (Platform.OS === 'web') return txs;
   await Notifications.cancelAllScheduledNotificationsAsync();
+  // Economia de bateria e limite de 500 alarmes do Android: agenda só os próximos
+  // HORIZON_DAYS dias (no máximo MAX_TX lançamentos). O resto entra quando o app for aberto de novo.
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const limit = new Date(today);
+  limit.setDate(limit.getDate() + HORIZON_DAYS);
+  const chosen = new Set(
+    txs
+      .filter((t) => !t.paid && fromISODate(t.dueDate) >= today && fromISODate(t.dueDate) <= limit)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      .slice(0, MAX_TX)
+      .map((t) => t.id),
+  );
   const out: Transaction[] = [];
-  for (const tx of txs) out.push({ ...tx, notificationIds: await scheduleForTransaction(tx, s) });
+  for (const tx of txs) out.push({ ...tx, notificationIds: chosen.has(tx.id) ? await scheduleForTransaction(tx, s) : [] });
 
   // Resumo diário de contas vencidas (amanhã no horário configurado)
   if (s.notificationsEnabled) {

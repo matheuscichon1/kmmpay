@@ -1,0 +1,37 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseAmount, addMonths, toISODate, fromISODate } from '../src/utils';
+import { isValidCPF, isValidCNPJ, validateDocument, maskDocument, validatePixKey, maskPixKey } from '../src/br';
+
+test('valores em reais', () => {
+  assert.equal(parseAmount('1.150'), 1150);
+  assert.equal(parseAmount('1.150,00'), 1150);
+  assert.equal(parseAmount('1.234,56'), 1234.56);
+  assert.equal(parseAmount('10,5'), 10.5);
+  assert.equal(parseAmount('99'), 99);
+  assert.ok(!(parseAmount('abc') > 0));
+});
+
+test('CPF e CNPJ', () => {
+  assert.ok(isValidCPF('529.982.247-25'));
+  assert.ok(!isValidCPF('529.982.247-24'));
+  assert.ok(!isValidCPF('111.111.111-11'));
+  assert.ok(isValidCNPJ('11.222.333/0001-81'));
+  assert.ok(!isValidCNPJ('11.222.333/0001-80'));
+  assert.equal(validateDocument('529.982.247-25'), null);
+  assert.notEqual(validateDocument('123'), null);
+  assert.equal(maskDocument('52998224725'), '***.982.247-**');
+});
+
+test('chaves Pix', () => {
+  assert.equal(validatePixKey('email', 'fulano@kmm.com.br'), null);
+  assert.notEqual(validatePixKey('email', 'fulano@'), null);
+  assert.equal(validatePixKey('cpf', '52998224725'), null);
+  assert.ok(!maskPixKey('email', 'fulano@kmm.com.br').includes('fulano'));
+});
+
+test('parcelas mensais', () => {
+  assert.equal(addMonths('2026-01-31', 1), '2026-02-28');
+  assert.equal(addMonths('2026-11-10', 2), '2027-01-10');
+  assert.equal(toISODate(fromISODate('2026-12-16')), '2026-12-16');
+});

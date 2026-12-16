@@ -1,17 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { applyTheme, THEME_KEY, ThemeMode } from './theme';
+import { Appearance } from 'react-native';
+import * as Updates from 'expo-updates';
+import { applyTheme, isDark, normalizeMode, resolveMode, THEME_KEY, themeMode } from './theme';
 
 /** Lê o tema salvo e só então carrega o app, para todas as telas já nascerem com as cores certas. */
 export default function Root() {
   const [App, setApp] = useState<React.ComponentType | null>(null);
   useEffect(() => {
     (async () => {
-      const saved = (await AsyncStorage.getItem(THEME_KEY).catch(() => null)) as ThemeMode | null;
-      applyTheme(saved && ['system', 'light', 'dark', 'amoled'].includes(saved) ? saved : 'system');
+      applyTheme(normalizeMode(await AsyncStorage.getItem(THEME_KEY).catch(() => null)));
       setApp(() => require('./App').default);
     })();
+    // No modo automático, segue a troca claro/escuro do celular com o app aberto
+    const sub = Appearance.addChangeListener(() => {
+      if (themeMode === 'system' && (resolveMode('system') === 'amoled') !== isDark) Updates.reloadAsync().catch(() => {});
+    });
+    return () => sub.remove();
   }, []);
   return App ? <App /> : <View style={{ flex: 1, backgroundColor: '#16202D' }} />;
 }

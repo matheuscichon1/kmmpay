@@ -44,7 +44,6 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
   const THEMES: { k: ThemeMode; label: string }[] = [
     { k: 'system', label: 'Automático' },
     { k: 'light', label: 'Claro' },
-    { k: 'dark', label: 'Escuro' },
     { k: 'amoled', label: 'AMOLED' },
   ];
   const timingTest = async () => {
@@ -168,7 +167,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
       <Text style={s.section}>Aparência</Text>
       <Card>
         <Text style={s.title}>Tema</Text>
-        <Text style={s.hint}>AMOLED usa preto puro e economiza bateria em telas OLED.</Text>
+        <Text style={s.hint}>Automático segue o celular: claro no modo claro e AMOLED no modo escuro. AMOLED usa preto puro e economiza bateria em telas OLED.</Text>
         <View style={s.chips}>
           {THEMES.map((t) => (
             <Pressable key={t.k} onPress={() => setTheme(t.k)} style={[s.chip, themeMode === t.k && s.chipOn]}>

@@ -1,7 +1,7 @@
 import { Appearance } from 'react-native';
 
 // Paleta baseada na identidade visual KMM Tecnologia
-export type ThemeMode = 'system' | 'light' | 'dark' | 'amoled';
+export type ThemeMode = 'system' | 'light' | 'amoled';
 export const THEME_KEY = '@kmmpay/theme';
 
 const light = {
@@ -57,10 +57,22 @@ export const colors = { ...light };
 export let isDark = false;
 export let themeMode: ThemeMode = 'system';
 
+/** Tema salvo em versões antigas ('dark') passa a ser AMOLED. */
+export function normalizeMode(v: string | null): ThemeMode {
+  if (v === 'dark' || v === 'amoled') return 'amoled';
+  if (v === 'light') return 'light';
+  return 'system';
+}
+
+/** Escuro do celular vira AMOLED; claro vira claro. */
+export function resolveMode(mode: ThemeMode): 'light' | 'amoled' {
+  if (mode !== 'system') return mode;
+  return Appearance.getColorScheme() === 'dark' ? 'amoled' : 'light';
+}
+
 export function applyTheme(mode: ThemeMode) {
   themeMode = mode;
-  const sys = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
-  const resolved = mode === 'system' ? sys : mode;
-  isDark = resolved !== 'light';
-  Object.assign(colors, resolved === 'amoled' ? amoled : resolved === 'dark' ? dark : light);
+  const resolved = resolveMode(mode);
+  isDark = resolved === 'amoled';
+  Object.assign(colors, isDark ? amoled : light);
 }
