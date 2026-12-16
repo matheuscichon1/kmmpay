@@ -2,7 +2,7 @@
   "expo": {
     "name": "KMM Pay",
     "slug": "kmmpay",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
@@ -28,7 +28,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 7
+      "versionCode": 8
     },
     "plugins": [
       [
@@ -54,13 +54,21 @@
           "backgroundColor": "#16202D"
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O KMM Pay usa suas fotos para anexar comprovantes.",
+          "cameraPermission": "O KMM Pay usa a câmera para fotografar comprovantes.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "platforms": [
       "android"
     ],
     "scheme": "kmmpay",
-    "runtimeVersion": "5",
+    "runtimeVersion": "6",
     "updates": {
       "url": "https://hllrxbqfobuxuzcoeohe.supabase.co/functions/v1/updates",
       "enabled": true,

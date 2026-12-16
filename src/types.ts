@@ -22,7 +22,23 @@ export interface Transaction {
   pixKeyType?: PixKeyType;
   pixKeyEnc?: string;
   pixKeyMask?: string;
+  /** Parcelas/repetições criadas juntas compartilham o seriesId */
+  seriesId?: string;
+  seriesIndex?: number; // 1..seriesTotal
+  seriesTotal?: number;
+  paymentMethod?: PaymentMethod;
+  /** Comprovantes: ids de arquivos cifrados no aparelho */
+  attachments?: string[];
 }
+
+export type PaymentMethod = 'pix' | 'boleto' | 'cartao' | 'dinheiro' | 'transferencia';
+export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
+  { value: 'pix', label: 'Pix' },
+  { value: 'boleto', label: 'Boleto' },
+  { value: 'cartao', label: 'Cartão' },
+  { value: 'dinheiro', label: 'Dinheiro' },
+  { value: 'transferencia', label: 'Transferência' },
+];
 
 /** Dados sensíveis em texto claro — existem só em memória, no formulário. */
 export interface SensitiveInput {

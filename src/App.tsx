@@ -1,6 +1,7 @@
 import { checkForUpdate } from './ota';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { cleanOpenedAttachments } from './attachments';
 import { ACTION_MARK, hasExactAlarms, requestExactAlarms } from './notifications';
 import { listenAuthLinks } from './deeplink';
 import { Icon, IconName } from './components/Icon';
@@ -48,6 +49,7 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
   const [tab, setTab] = useState<Tab>('dashboard');
   // Toque na notificação: abre Contas; botão "Marcar como pago/recebido": quita depois do desbloqueio.
   const [pendingResp, setPendingResp] = useState<Notifications.NotificationResponse | null>(null);
+  useEffect(() => { cleanOpenedAttachments(); }, []);
   useEffect(() => {
     if (Platform.OS === 'web') return;
     Notifications.getLastNotificationResponseAsync().then((r) => r && setPendingResp(r)).catch(() => {});

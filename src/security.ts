@@ -177,7 +177,13 @@ export function validateTx(t: any): t is Transaction {
     // CPF/CNPJ e Pix só são aceitos cifrados
     (t.documentEnc === undefined || isEncrypted(t.documentEnc)) &&
     (t.pixKeyEnc === undefined || isEncrypted(t.pixKeyEnc)) &&
-    (t.pixKeyType === undefined || ['cpf', 'cnpj', 'email', 'telefone', 'aleatoria'].includes(t.pixKeyType))
+    (t.pixKeyType === undefined || ['cpf', 'cnpj', 'email', 'telefone', 'aleatoria'].includes(t.pixKeyType)) &&
+    (t.paidDate === undefined || (typeof t.paidDate === 'string' && isValidISODate(t.paidDate))) &&
+    (t.seriesId === undefined || (typeof t.seriesId === 'string' && t.seriesId.length <= 64)) &&
+    (t.seriesIndex === undefined || Number.isInteger(t.seriesIndex)) &&
+    (t.seriesTotal === undefined || Number.isInteger(t.seriesTotal)) &&
+    (t.paymentMethod === undefined || ['pix', 'boleto', 'cartao', 'dinheiro', 'transferencia'].includes(t.paymentMethod)) &&
+    (t.attachments === undefined || (Array.isArray(t.attachments) && t.attachments.length <= 20 && t.attachments.every((a: unknown) => typeof a === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(a))))
   );
 }
 

@@ -6,6 +6,8 @@ import { deleteAccount } from './auth';
 import { parseStoredTransactions, removePin } from './security';
 import { maskDocument, maskPixKey, normalizePixKey, onlyDigits } from './br';
 import { deleteCloudBackup, scheduleBackup, uploadBackup } from './backup';
+import { baseDescription, Scope, scopeIds, splitPartial, withSeriesLabel } from './series';
+import { deleteAttachments, wipeAttachments } from './attachments';
 import { decrypt, destroyKey, encrypt, openJSON, sealJSON } from './crypto';
 import { sanitizeText } from './security';
 import { Category, DEFAULT_CATEGORIES, MAX_CATEGORY_NAME, SensitiveInput, Settings, Transaction, TxType } from './types';
@@ -42,8 +44,12 @@ interface Store {
   settings: Settings;
   add: (input: TxInput, repeatMonths?: number, split?: boolean) => Promise<void>;
   update: (id: string, input: TxInput) => Promise<void>;
-  remove: (id: string) => Promise<void>;
-  togglePaid: (id: string) => Promise<void>;
+  /** Aplica campos comuns (descrição base, valor, categoria, favorecido, forma) a outras parcelas da série. */
+  updateSeries: (id: string, input: TxInput, scope: Scope) => Promise<void>;
+  remove: (id: string, scope?: Scope) => Promise<void>;
+  togglePaid: (id: string, paidDate?: string) => Promise<void>;
+  /** Registra um pagamento parcial: cria a parte quitada e deixa o restante em aberto. */
+  payPartial: (id: string, value: number, paidDate: string) => Promise<boolean>;
   saveSettings: (s: Settings) => Promise<void>;
   wipeAll: () => Promise<void>;
   /** Decifra CPF/CNPJ e chave Pix de um lançamento (para editar/exportar). */
@@ -175,6 +181,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     const created: Transaction[] = [];
     const n = Math.max(1, repeatMonths);
     const amounts = split ? splitAmount(input.amount, n) : Array(n).fill(input.amount);
+    const seriesId = n > 1 ? uid() : undefined;
     for (let i = 0; i < n; i++) {
       const tx: Transaction = {
         ...input,
@@ -182,7 +189,9 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         dueDate: addMonths(input.dueDate, i),
         paid: i === 0 ? input.paid : false,
         paidDate: i === 0 ? input.paidDate : undefined,
-        description: repeatMonths > 1 ? `${input.description} (${i + 1}/${repeatMonths})` : input.description,
+        description: withSeriesLabel(input.description, i + 1, n),
+        attachments: i === 0 ? input.attachments : undefined,
+        ...(seriesId ? { seriesId, seriesIndex: i + 1, seriesTotal: n } : {}),
         ...sealed,
         id: uid(),
         notificationIds: [],
@@ -203,17 +212,74 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     await persist(txRef.current.map((t) => (t.id === id ? tx : t)));
   };
 
-  const remove = async (id: string) => {
-    const old = txRef.current.find((t) => t.id === id);
-    if (old) await cancelIds(old.notificationIds);
-    await persist(txRef.current.filter((t) => t.id !== id));
+  const updateSeries = async (id: string, { sensitive, ...input }: TxInput, scope: Scope) => {
+    const tx = txRef.current.find((t) => t.id === id);
+    if (!tx) return;
+    const ids = new Set(scopeIds(txRef.current, tx, scope));
+    const base = baseDescription(input.description);
+    const next: Transaction[] = [];
+    for (const t of txRef.current) {
+      if (!ids.has(t.id)) { next.push(t); continue; }
+      await cancelIds(t.notificationIds);
+      const own = t.id === id;
+      const n: Transaction = {
+        ...strip(t),
+        ...(own ? input : {}),
+        description: withSeriesLabel(base, t.seriesIndex, t.seriesTotal),
+        amount: input.amount,
+        category: input.category,
+        counterparty: input.counterparty,
+        paymentMethod: input.paymentMethod,
+        type: input.type,
+        ...(await sealSensitive(sensitive, t)),
+      };
+      n.notificationIds = await scheduleForTransaction(n, settingsRef.current);
+      next.push(n);
+    }
+    await persist(next);
   };
 
-  const togglePaid = async (id: string) => {
+  const remove = async (id: string, scope: Scope = 'this') => {
+    const tx = txRef.current.find((t) => t.id === id);
+    if (!tx) return;
+    const ids = new Set(scopeIds(txRef.current, tx, scope));
+    for (const t of txRef.current.filter((x) => ids.has(x.id))) {
+      await cancelIds(t.notificationIds);
+      if (t.attachments?.length) await deleteAttachments(t.attachments).catch(() => {});
+    }
+    await persist(txRef.current.filter((t) => !ids.has(t.id)));
+  };
+
+  const togglePaid = async (id: string, paidDate?: string) => {
     const old = txRef.current.find((t) => t.id === id);
     if (!old) return;
     const paid = !old.paid;
-    await update(id, { ...strip(old), paid, paidDate: paid ? todayISO() : undefined });
+    await update(id, { ...strip(old), paid, paidDate: paid ? paidDate ?? todayISO() : undefined });
+  };
+
+  const payPartial = async (id: string, value: number, paidDate: string) => {
+    const old = txRef.current.find((t) => t.id === id);
+    const parts = old && splitPartial(old.amount, value);
+    if (!old || !parts) return false;
+    await cancelIds(old.notificationIds);
+    const rest: Transaction = { ...old, amount: parts.rest, notificationIds: [] };
+    rest.notificationIds = await scheduleForTransaction(rest, settingsRef.current);
+    const done: Transaction = {
+      ...old,
+      id: uid(),
+      amount: parts.paid,
+      paid: true,
+      paidDate,
+      description: `${old.description} (parcial)`,
+      attachments: undefined,
+      seriesId: undefined,
+      seriesIndex: undefined,
+      seriesTotal: undefined,
+      notificationIds: [],
+      createdAt: new Date().toISOString(),
+    };
+    await persist([...txRef.current.map((t) => (t.id === id ? rest : t)), done]);
+    return true;
   };
 
   const saveSettings = async (s: Settings) => {
@@ -232,6 +298,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     await deleteCloudBackup(userId).catch(() => {});
     await deleteAccount(); // primeiro no servidor; se falhar, nada é apagado localmente
     await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+    await wipeAttachments();
     await AsyncStorage.clear();
     await removePin();
     await destroyKey(userId); // descarte criptográfico de CPF/Pix
@@ -287,7 +354,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   };
 
   return (
-    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll, reveal, categories, addCategory, renameCategory, removeCategory, restoreCategory, userId, backupNow }}>
+    <Ctx.Provider value={{ ready, transactions, settings, add, update, updateSeries, remove, togglePaid, payPartial, saveSettings, wipeAll, reveal, categories, addCategory, renameCategory, removeCategory, restoreCategory, userId, backupNow }}>
       {children}
     </Ctx.Provider>
   );

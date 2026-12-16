@@ -92,3 +92,18 @@ test('notificações: textos sem "(s)" e com plural correto', async () => {
   assert.equal(n.overdueText(3, 420, 1500).title, '3 contas vencidas');
   assert.ok(!/\(s\)/.test(JSON.stringify([n.beforeText(t, 3), n.dueText(t), n.overdueText(2, 1, 1)])));
 });
+
+test('série: escopo só esta / próximas / todas', async () => {
+  const { scopeIds, baseDescription, splitPartial } = await import('../src/series');
+  const mk = (i: number) => ({ id: `t${i}`, seriesId: 's', seriesIndex: i, dueDate: `2027-0${i}-10`, description: `Notebook (${i}/4)` });
+  const txs = [1, 2, 3, 4].map(mk).concat([{ id: 'x', seriesId: 'outra', seriesIndex: 1, dueDate: '2027-01-01', description: 'X' }]);
+  assert.deepEqual(scopeIds(txs, txs[1], 'this'), ['t2']);
+  assert.deepEqual(scopeIds(txs, txs[1], 'future'), ['t2', 't3', 't4']);
+  assert.deepEqual(scopeIds(txs, txs[1], 'all'), ['t1', 't2', 't3', 't4']);
+  assert.equal(baseDescription('Notebook (3/10)'), 'Notebook');
+  assert.equal(baseDescription('Venda (2/3) (parcial)'), 'Venda');
+  assert.deepEqual(splitPartial(1500, 500), { paid: 500, rest: 1000 });
+  assert.deepEqual(splitPartial(100, 33.33), { paid: 33.33, rest: 66.67 });
+  assert.equal(splitPartial(100, 100), null);
+  assert.equal(splitPartial(100, 0), null);
+});

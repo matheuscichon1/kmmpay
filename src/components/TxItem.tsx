@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useStore } from '../store';
 import { colors } from '../theme';
-import { Transaction } from '../types';
+import { PAYMENT_METHODS, Transaction } from '../types';
 import { brl, daysUntil, formatDate } from '../utils';
 
 export default function TxItem({ tx, onPress, onTogglePaid }: { tx: Transaction; onPress: () => void; onTogglePaid: () => void }) {
@@ -34,9 +34,16 @@ export default function TxItem({ tx, onPress, onTogglePaid }: { tx: Transaction;
         <Text style={s.meta}>
           {tx.category} · {formatDate(tx.dueDate)} · <Text style={{ color: statusColor }}>{status}</Text>
         </Text>
-        {(tx.counterparty || tx.documentMask || tx.pixKeyMask) && (
+        {(tx.counterparty || tx.documentMask || tx.pixKeyMask || tx.paymentMethod || tx.attachments?.length || (tx.paid && tx.paidDate)) && (
           <Text style={s.meta} numberOfLines={1}>
-            {[tx.counterparty, tx.documentMask, tx.pixKeyMask && `Pix ${tx.pixKeyMask}`].filter(Boolean).join(' · ')}
+            {[
+              tx.paid && tx.paidDate && `${isR ? 'Recebido' : 'Pago'} em ${formatDate(tx.paidDate)}`,
+              PAYMENT_METHODS.find((m) => m.value === tx.paymentMethod)?.label,
+              tx.counterparty,
+              tx.documentMask,
+              tx.pixKeyMask && `Pix ${tx.pixKeyMask}`,
+              tx.attachments?.length && `${tx.attachments.length} comprovante${tx.attachments.length > 1 ? 's' : ''}`,
+            ].filter(Boolean).join(' · ')}
           </Text>
         )}
       </View>

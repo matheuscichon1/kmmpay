@@ -5,7 +5,9 @@ import { formatDocument, PIX_TYPES, PixKeyType, validateDocument, validatePixKey
 import { isValidISODate, MAX_AMOUNT, MAX_DESC, sanitizeText } from '../security';
 import { TxInput, useStore } from '../store';
 import { colors } from '../theme';
-import { Transaction, TxType } from '../types';
+import { deleteAttachments, openAttachment, pickAttachment } from '../attachments';
+import { baseDescription, Scope } from '../series';
+import { PAYMENT_METHODS, PaymentMethod, Transaction, TxType } from '../types';
 import { brl, formatDate, fromISODate, maskMoney, parseAmount, splitAmount, toISODate, todayISO } from '../utils';
 import { Button, Segmented } from './ui';
 
@@ -17,7 +19,7 @@ interface Props {
 }
 
 export default function TxForm({ visible, onClose, editing, defaultType = 'despesa' }: Props) {
-  const { add, update, remove, reveal, categories, addCategory, removeCategory, transactions } = useStore();
+  const { add, update, updateSeries, remove, payPartial, reveal, categories, addCategory, removeCategory, transactions, userId } = useStore();
   const [newCat, setNewCat] = useState<string | null>(null);
   const [catErr, setCatErr] = useState('');
   const activeNames = (t: TxType) => categories.filter((c) => c.type === t && !c.archived).map((c) => c.name);
@@ -38,6 +40,15 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
   const [pixKey, setPixKey] = useState('');
   const [sensDirty, setSensDirty] = useState(false);
   const [fieldErr, setFieldErr] = useState<{ doc?: string; pix?: string }>({});
+  const [paidDate, setPaidDate] = useState(todayISO());
+  const [method, setMethod] = useState<PaymentMethod | undefined>(undefined);
+  const [files, setFiles] = useState<string[]>([]);
+  const [added, setAdded] = useState<string[]>([]); // anexados nesta edição (apagar se cancelar)
+  const [removed, setRemoved] = useState<string[]>([]); // removidos (apagar só ao salvar)
+  const [partial, setPartial] = useState('');
+  const [asNew, setAsNew] = useState(false); // duplicar: o formulário vira um novo lançamento
+  const isEdit = !!editing && !asNew;
+  const inSeries = isEdit && !!editing!.seriesId && (editing!.seriesTotal ?? 1) > 1;
 
   useEffect(() => {
     if (!visible) return;
@@ -50,6 +61,13 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     setDueDate(d);
     setDateText(formatDate(d));
     setPaid(editing?.paid ?? false);
+    setPaidDate(editing?.paidDate ?? todayISO());
+    setMethod(editing?.paymentMethod);
+    setFiles(editing?.attachments ?? []);
+    setAdded([]);
+    setRemoved([]);
+    setPartial('');
+    setAsNew(false);
     setRepeat('1');
     setSplit(true);
     setError('');
@@ -77,6 +95,62 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
     setFieldErr((e) => ({ ...e, pix: undefined }));
   };
 
+  const close = () => {
+    if (added.length) deleteAttachments(added).catch(() => {});
+    onClose();
+  };
+  const finish = async () => {
+    if (removed.length) await deleteAttachments(removed).catch(() => {});
+    onClose();
+  };
+
+  const attach = async (from: 'camera' | 'galeria' | 'arquivo') => {
+    if (files.length >= 10) return setError('Máximo de 10 comprovantes por lançamento.');
+    const id = await pickAttachment(userId, from);
+    if (id) { setFiles((f) => [...f, id]); setAdded((a) => [...a, id]); }
+  };
+  const detach = (id: string) => {
+    setFiles((f) => f.filter((x) => x !== id));
+    if (added.includes(id)) { deleteAttachments([id]).catch(() => {}); setAdded((a) => a.filter((x) => x !== id)); }
+    else setRemoved((r) => [...r, id]);
+  };
+
+  const duplicate = () => {
+    if (!editing) return;
+    setAsNew(true);
+    setDescription(baseDescription(editing.description));
+    setPaid(false);
+    setPaidDate(todayISO());
+    setFiles([]);
+    setAdded([]);
+    setRemoved([]);
+    setRepeat('1');
+    setError('');
+  };
+
+  const askScope = (title: string, verb: string, total: number): Promise<Scope | null> =>
+    new Promise((resolve) => {
+      if (Platform.OS === 'web') return resolve('this');
+      Alert.alert(title, `Este lançamento faz parte de uma série de ${total}. ${verb}`, [
+        { text: 'Cancelar', style: 'cancel', onPress: () => resolve(null) },
+        { text: 'Só esta', onPress: () => resolve('this') },
+        { text: 'Esta e as próximas', onPress: () => resolve('future') },
+        { text: 'Todas', onPress: () => resolve('all') },
+      ], { cancelable: true, onDismiss: () => resolve(null) });
+    });
+
+  const registerPartial = async () => {
+    if (!editing) return;
+    const v = parseAmount(partial);
+    if (!(v > 0 && v < editing.amount)) return setError(`O valor parcial deve ser maior que zero e menor que ${brl(editing.amount)}.`);
+    if (!isValidISODate(paidDate)) return setError('Data do pagamento inválida.');
+    const ok = await payPartial(editing.id, v, paidDate);
+    if (!ok) return setError('Não foi possível registrar o pagamento parcial.');
+    const r = Math.round((editing.amount - v) * 100) / 100;
+    if (Platform.OS !== 'web') Alert.alert('Pagamento parcial registrado', `${brl(v)} ${type === 'receita' ? 'recebido' : 'pago'}. Restam ${brl(r)} em aberto.`);
+    finish();
+  };
+
   const changeType = (t: TxType) => {
     setType(t);
     if (!activeNames(t).includes(category)) setCategory(activeNames(t)[0] ?? '');
@@ -102,9 +176,11 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
       setFieldErr({ doc: docErr ?? undefined, pix: pixErr ?? undefined });
       return setError('Corrija os campos destacados.');
     }
+    if (paid && !isValidISODate(paidDate)) return setError('Informe uma data de pagamento válida.');
+    if (paid && paidDate > todayISO()) return setError('A data do pagamento não pode estar no futuro.');
     const rep = parseInt(repeat, 10);
-    if (!editing && (isNaN(rep) || rep < 1 || rep > 60)) return setError(split ? 'Parcelas devem ser entre 1 e 60.' : 'Repetição deve ser entre 1 e 60 meses.');
-    if (!editing && split && rep > 1 && value / rep < 0.01) return setError('Valor pequeno demais para tantas parcelas.');
+    if (!isEdit && (isNaN(rep) || rep < 1 || rep > 60)) return setError(split ? 'Parcelas devem ser entre 1 e 60.' : 'Repetição deve ser entre 1 e 60 meses.');
+    if (!isEdit && split && rep > 1 && value / rep < 0.01) return setError('Valor pequeno demais para tantas parcelas.');
     const input: TxInput = {
       type,
       description: desc,
@@ -112,26 +188,35 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
       category,
       dueDate,
       paid,
-      paidDate: paid ? editing?.paidDate ?? todayISO() : undefined,
+      paidDate: paid ? paidDate : undefined,
+      paymentMethod: method,
+      attachments: files.length ? files : undefined,
       counterparty: sanitizeText(counterparty) || undefined,
       // undefined mantém o que já está cifrado; só reenvia se o usuário alterou
       sensitive: !editing || sensDirty ? { document: doc, pixKeyType: pixType, pixKey } : undefined,
     };
-    if (editing) await update(editing.id, input);
-    else await add(input, Math.min(60, Math.max(1, parseInt(repeat, 10) || 1)), split);
-    onClose();
+    if (isEdit) {
+      const scope = inSeries ? await askScope('Salvar alterações', 'Aplicar valor, categoria, descrição, favorecido e forma de pagamento a:', editing!.seriesTotal!) : 'this';
+      if (!scope) return;
+      if (scope === 'this') await update(editing!.id, input);
+      else await updateSeries(editing!.id, input, scope);
+    } else await add(input, Math.min(60, Math.max(1, parseInt(repeat, 10) || 1)), split);
+    setAdded([]);
+    finish();
   };
 
   const confirmDelete = () => {
     if (!editing) return;
-    const doIt = async () => {
-      await remove(editing.id);
+    const doIt = async (scope: Scope = 'this') => {
+      await remove(editing.id, scope);
       onClose();
     };
     if (Platform.OS === 'web') return doIt();
+    if (inSeries)
+      return askScope('Excluir lançamento', 'Excluir:', editing.seriesTotal!).then((sc) => sc && doIt(sc));
     Alert.alert('Excluir lançamento', `Excluir "${editing.description}"? Os lembretes também serão cancelados.`, [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Excluir lançamento', style: 'destructive', onPress: doIt },
+      { text: 'Excluir lançamento', style: 'destructive', onPress: () => doIt() },
     ]);
   };
 
@@ -167,13 +252,13 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={s.header}>
-        <Pressable onPress={onClose} hitSlop={10}>
+        <Pressable onPress={close} hitSlop={10}>
           <Text style={s.cancel}>Cancelar</Text>
         </Pressable>
-        <Text style={s.title}>{editing ? 'Editar lançamento' : 'Novo lançamento'}</Text>
+        <Text style={s.title}>{asNew ? 'Duplicar lançamento' : editing ? 'Editar lançamento' : 'Novo lançamento'}</Text>
         <View style={{ width: 70 }} />
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
@@ -194,25 +279,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         <TextInput placeholderTextColor={colors.muted} style={s.input} value={amount} onChangeText={(t) => { setAmount(maskMoney(t)); setError(''); }} keyboardType="number-pad" placeholder="0,00" maxLength={18} />
 
         <Text style={s.label}>Vencimento</Text>
-        {Platform.OS === 'web' ? (
-          <TextInput placeholderTextColor={colors.muted} style={s.input} value={dateText} onChangeText={onWebDate} placeholder="DD/MM/AAAA" />
-        ) : (
-          <Pressable style={s.input} onPress={() => setShowPicker(true)}>
-            <Text style={{ fontSize: 16, color: colors.text }}>{formatDate(dueDate)}</Text>
-          </Pressable>
-        )}
-        {showPicker && Platform.OS !== 'web' && (
-          <DateTimePicker
-            value={fromISODate(dueDate)}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'inline' : 'default'}
-            onChange={(e, d) => {
-              if (Platform.OS === 'android') setShowPicker(false);
-              if (d && e.type !== 'dismissed') setDueDate(toISODate(d));
-            }}
-          />
-        )}
-        {showPicker && Platform.OS === 'ios' && <Button title="Confirmar data" outline onPress={() => setShowPicker(false)} />}
+        <DateField value={dueDate} onChange={setDueDate} />
 
         <Text style={s.label}>Categoria</Text>
         <Text style={[s.hint, { marginTop: -2, marginBottom: 6 }]}>Toque e segure uma categoria para removê-la.</Text>
@@ -269,12 +336,61 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         {!!fieldErr.pix && <Text style={s.fieldErr}>{fieldErr.pix}</Text>}
         <Text style={s.hint}>CPF/CNPJ e chave Pix são criptografados (AES-256) e exibidos mascarados.</Text>
 
+        <Text style={s.label}>Forma de {type === 'receita' ? 'recebimento' : 'pagamento'} (opcional)</Text>
+        <View style={s.chips}>
+          {PAYMENT_METHODS.map((m) => (
+            <Pressable key={m.value} onPress={() => setMethod(method === m.value ? undefined : m.value)}
+              style={[s.chip, method === m.value && { backgroundColor: accent, borderColor: accent }]}>
+              <Text style={[s.chipText, method === m.value && { color: colors.onPrimary }]}>{m.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
         <View style={s.switchRow}>
           <Text style={s.switchLabel}>{type === 'receita' ? 'Já recebido' : 'Já pago'}</Text>
           <Switch value={paid} onValueChange={setPaid} trackColor={{ true: accent }} />
         </View>
+        {paid && (
+          <>
+            <Text style={s.label}>Data do {type === 'receita' ? 'recebimento' : 'pagamento'}</Text>
+            <DateField value={paidDate} onChange={setPaidDate} max={todayISO()} />
+            <Text style={s.hint}>É esta data que conta no painel "Realizado".</Text>
+          </>
+        )}
 
-        {!editing && (
+        {isEdit && !editing!.paid && !paid && (
+          <View style={s.box}>
+            <Text style={[s.switchLabel, { fontWeight: '700' }]}>{type === 'receita' ? 'Recebeu só uma parte?' : 'Pagou só uma parte?'}</Text>
+            <Text style={s.hint}>Registra o valor {type === 'receita' ? 'recebido' : 'pago'} e deixa o restante em aberto, com lembrete.</Text>
+            <Text style={[s.label, { marginTop: 10 }]}>Valor {type === 'receita' ? 'recebido' : 'pago'}</Text>
+            <TextInput placeholderTextColor={colors.muted} style={s.input} value={partial} onChangeText={(t) => { setPartial(maskMoney(t)); setError(''); }} keyboardType="number-pad" placeholder="0,00" maxLength={18} />
+            <Text style={[s.label, { marginTop: 10 }]}>Data</Text>
+            <DateField value={paidDate} onChange={setPaidDate} max={todayISO()} />
+            <View style={{ height: 10 }} />
+            <Button title={`Registrar ${type === 'receita' ? 'recebimento' : 'pagamento'} parcial`} color={accent} outline onPress={registerPartial} />
+          </View>
+        )}
+
+        <Text style={s.label}>Comprovantes (opcional)</Text>
+        {files.map((id, i) => (
+          <View key={id} style={s.fileRow}>
+            <Text style={{ flex: 1, color: colors.text }}>Comprovante {i + 1}</Text>
+            <Pressable hitSlop={8} onPress={() => openAttachment(userId, id)}><Text style={s.link}>Abrir</Text></Pressable>
+            <Pressable hitSlop={8} onPress={() => detach(id)}><Text style={[s.link, { color: colors.despesa }]}>Remover</Text></Pressable>
+          </View>
+        ))}
+        {Platform.OS !== 'web' && (
+          <View style={s.chips}>
+            {([['camera', 'Câmera'], ['galeria', 'Galeria'], ['arquivo', 'PDF ou arquivo']] as const).map(([k, l]) => (
+              <Pressable key={k} onPress={() => attach(k)} style={[s.chip, { borderStyle: 'dashed', borderColor: accent }]}>
+                <Text style={[s.chipText, { color: accent, fontWeight: '700' }]}>+ {l}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <Text style={s.hint}>Guardados criptografados só neste celular (não vão para o backup).</Text>
+
+        {!isEdit && (
           <>
             <Text style={s.label}>Parcelas</Text>
             <Segmented
@@ -294,9 +410,10 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
         {!!error && <Text style={s.error}>{error}</Text>}
 
         <View style={{ height: 16 }} />
-        <Button title={editing ? 'Salvar alterações' : `Adicionar ${type}`} color={accent} onPress={save} />
-        {editing && (
-          <View style={{ marginTop: 12 }}>
+        <Button title={isEdit ? 'Salvar alterações' : `Adicionar ${type}`} color={accent} onPress={save} />
+        {isEdit && (
+          <View style={{ marginTop: 12, gap: 12 }}>
+            <Button title="Duplicar lançamento" color={colors.primary} outline onPress={duplicate} />
             <Button title="Excluir lançamento" color={colors.despesa} outline onPress={confirmDelete} />
           </View>
         )}
@@ -322,5 +439,31 @@ const s = StyleSheet.create({
   hint: { fontSize: 12, color: colors.muted, marginTop: 4 },
   error: { color: colors.despesa, marginTop: 16 },
   inputErr: { borderColor: colors.despesa },
+  box: { marginTop: 16, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  fileRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: 6 },
+  link: { color: colors.primary, fontWeight: '700' },
   fieldErr: { color: colors.despesa, fontSize: 12, marginTop: 4 },
 });
+
+/** Campo de data: seletor nativo no Android, DD/MM/AAAA no navegador. */
+function DateField({ value, onChange, max }: { value: string; onChange: (iso: string) => void; max?: string }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(formatDate(value));
+  useEffect(() => setText(formatDate(value)), [value]);
+  if (Platform.OS === 'web')
+    return (
+      <TextInput placeholderTextColor={colors.muted} style={s.input} value={text} placeholder="DD/MM/AAAA"
+        onChangeText={(t) => { setText(t); const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (m) onChange(`${m[3]}-${m[2]}-${m[1]}`); }} />
+    );
+  return (
+    <>
+      <Pressable style={s.input} onPress={() => setOpen(true)}>
+        <Text style={{ fontSize: 16, color: colors.text }}>{formatDate(value)}</Text>
+      </Pressable>
+      {open && (
+        <DateTimePicker value={fromISODate(value)} mode="date" maximumDate={max ? fromISODate(max) : undefined}
+          onChange={(e, d) => { setOpen(false); if (d && e.type !== 'dismissed') onChange(toISODate(d)); }} />
+      )}
+    </>
+  );
+}
