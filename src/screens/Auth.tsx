@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  confirmSignUp, isStrongPassword, login, OTP_LENGTH, passwordChecks, requestPasswordReset, RESEND_COOLDOWN_S,
+  cancelLinkRecovery, finishLinkRecovery, isLinkRecoveryPending, isStrongPassword, onLinkRecovery, login, OTP_LENGTH, passwordChecks, requestPasswordReset, RESEND_COOLDOWN_S,
   resendSignUpCode, resetPassword, signUp, validateEmail, validateName, validateOtp,
 } from '../auth';
 import { Logo } from '../components/Logo';
@@ -9,9 +9,9 @@ import { fieldStyles, PasswordField, PasswordRules } from '../components/Passwor
 import { Button } from '../components/ui';
 import { colors } from '../theme';
 
-type Mode = 'login' | 'register' | 'confirm' | 'forgot' | 'reset';
+type Mode = 'login' | 'register' | 'confirm' | 'forgot' | 'reset' | 'newpass';
 
-/** Cadastro, confirmação de e-mail, login e redefinição de senha por código enviado ao e-mail. */
+/** Cadastro, confirmação de e-mail, login e redefinição de senha pelo link enviado ao e-mail. */
 export default function Auth() {
   const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
@@ -23,6 +23,13 @@ export default function Auth() {
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+
+  // Link de redefinição tocado no e-mail: pede só a nova senha
+  useEffect(() => {
+    const open = () => { setMode('newpass'); setPassword(''); setConfirm(''); setErrors({}); setInfo('Link validado. Crie sua nova senha.'); };
+    if (isLinkRecoveryPending()) open();
+    return onLinkRecovery(open);
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -55,11 +62,11 @@ export default function Auth() {
     if (mode === 'register') e.name = validateName(name) ?? '';
     e.email = validateEmail(email) ?? '';
     if (mode === 'login' && !password) e.password = 'Informe sua senha.';
-    if (mode === 'register' || mode === 'reset') {
+    if (mode === 'register' || mode === 'reset' || mode === 'newpass') {
       if (!isStrongPassword(password, ctx)) e.password = 'A senha não atende a todos os requisitos abaixo.';
       if (confirm !== password) e.confirm = 'As senhas não conferem.';
     }
-    if (mode === 'confirm' || mode === 'reset') e.code = validateOtp(code) ?? '';
+    if (mode === 'reset') e.code = validateOtp(code) ?? '';
     if (Object.values(e).some(Boolean)) return setErrors(e);
 
     run(async () => {
@@ -69,7 +76,7 @@ export default function Auth() {
         if (r.code === 'email_not_confirmed') {
           await resendSignUpCode(email);
           setCooldown(RESEND_COOLDOWN_S);
-          return go('confirm', `Enviamos um código para ${email}.`);
+          return go('confirm', `Enviamos um link de confirmação para ${email}.`);
         }
         setPassword('');
         setErrors({ form: r.error });
@@ -78,16 +85,19 @@ export default function Auth() {
         if (!r.ok) return setErrors({ form: r.error });
         if (r.needsConfirmation) {
           setCooldown(RESEND_COOLDOWN_S);
-          go('confirm', `Enviamos um código de ${OTP_LENGTH} dígitos para ${email}.`);
+          go('confirm', `Enviamos um link de confirmação para ${email}.`);
         }
       } else if (mode === 'confirm') {
-        const r = await confirmSignUp(email, code);
-        if (!r.ok) setErrors({ form: r.error });
+        go('login', 'Se já tocou no link do e-mail, entre com seu e-mail e senha.');
       } else if (mode === 'forgot') {
+        if (cooldown > 0) return;
         const r = await requestPasswordReset(email);
         if (!r.ok) return setErrors({ form: r.error });
         setCooldown(RESEND_COOLDOWN_S);
-        go('reset', `Se houver uma conta para ${email}, você receberá um código de ${OTP_LENGTH} dígitos.`);
+        setInfo(`Se houver uma conta para ${email}, enviamos um link para criar uma nova senha. Abra o e-mail neste celular e toque no link.`);
+      } else if (mode === 'newpass') {
+        const r = await finishLinkRecovery(password);
+        if (!r.ok) setErrors({ form: r.error });
       } else if (mode === 'reset') {
         const r = await resetPassword(email, code, password);
         if (!r.ok) setErrors({ form: r.error });
@@ -100,7 +110,7 @@ export default function Auth() {
       const r = mode === 'confirm' ? await resendSignUpCode(email) : await requestPasswordReset(email);
       if (!r.ok) return setErrors({ form: r.error });
       setCooldown(RESEND_COOLDOWN_S);
-      setInfo(`Novo código enviado para ${email}.`);
+      setInfo(`Novo e-mail enviado para ${email}.`);
     });
 
   const titles: Record<Mode, string> = {
@@ -109,22 +119,24 @@ export default function Auth() {
     confirm: 'Confirme seu e-mail',
     forgot: 'Esqueci minha senha',
     reset: 'Criar nova senha',
+    newpass: 'Criar nova senha',
   };
   const cta: Record<Mode, string> = {
     login: 'Entrar',
     register: 'Criar conta',
-    confirm: 'Confirmar e-mail',
-    forgot: 'Enviar código por e-mail',
+    confirm: 'Já confirmei, entrar',
+    forgot: 'Enviar link por e-mail',
     reset: 'Salvar nova senha',
+    newpass: 'Salvar nova senha',
   };
-  const showEmail = mode !== 'confirm' && mode !== 'reset';
+  const showEmail = mode !== 'confirm' && mode !== 'reset' && mode !== 'newpass';
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="height">
       <ScrollView contentContainerStyle={s.root} keyboardShouldPersistTaps="handled">
         <Logo height={40} style={{ alignSelf: 'center', marginBottom: 24 }} />
         <Text style={s.h1}>{titles[mode]}</Text>
-        {mode === 'forgot' && <Text style={s.text}>Informe o e-mail da conta. Enviaremos um código para você criar uma nova senha.</Text>}
+        {mode === 'forgot' && <Text style={s.text}>Informe o e-mail da conta. Enviaremos um link para você criar uma nova senha.</Text>}
         {!!info && <Text style={s.info}>{info}</Text>}
 
         {mode === 'register' && (
@@ -145,7 +157,20 @@ export default function Auth() {
           </>
         )}
 
-        {(mode === 'confirm' || mode === 'reset') && (
+        {mode === 'confirm' && (
+          <>
+            <Text style={s.text}>Abra o e-mail neste celular e toque no link de confirmação. O app abre sozinho e ativa sua conta.</Text>
+            <Pressable disabled={cooldown > 0 || busy} onPress={resend} style={{ marginTop: 10 }}>
+              <Text style={[s.link, cooldown > 0 && { color: colors.muted }]}>
+                {cooldown > 0 ? `Reenviar e-mail em ${cooldown}s` : 'Reenviar e-mail'}
+              </Text>
+            </Pressable>
+          </>
+        )}
+        {mode === 'forgot' && cooldown > 0 && (
+          <Text style={[s.text, { marginTop: 8 }]}>Pode reenviar em {cooldown}s.</Text>
+        )}
+        {mode === 'reset' && (
           <>
             <Text style={fieldStyles.label}>Código recebido por e-mail</Text>
             <TextInput style={[fieldStyles.input, s.otp]} value={code} onChangeText={(t) => { setCode(t.replace(/\D/g, '')); clear('code'); }}
@@ -159,13 +184,13 @@ export default function Auth() {
           </>
         )}
 
-        {(mode === 'login' || mode === 'register' || mode === 'reset') && (
+        {(mode === 'login' || mode === 'register' || mode === 'reset' || mode === 'newpass') && (
           <>
-            <PasswordField label={mode === 'reset' ? 'Nova senha' : 'Senha'} value={password} onChangeText={(t) => { setPassword(t); clear('password'); }} />
+            <PasswordField label={mode === 'reset' || mode === 'newpass' ? 'Nova senha' : 'Senha'} value={password} onChangeText={(t) => { setPassword(t); clear('password'); }} />
             {!!errors.password && <Text style={s.err}>{errors.password}</Text>}
           </>
         )}
-        {(mode === 'register' || mode === 'reset') && (
+        {(mode === 'register' || mode === 'reset' || mode === 'newpass') && (
           <>
             <PasswordRules password={password} checks={passwordChecks(password, ctx)} ctx={ctx} />
             <PasswordField label="Confirmar senha" value={confirm} onChangeText={(t) => { setConfirm(t); clear('confirm'); }} />
@@ -186,7 +211,7 @@ export default function Auth() {
             </>
           )}
           {mode !== 'login' && (
-            <Pressable onPress={() => go('login')} style={s.linkBtn}><Text style={s.link}>Voltar para o login</Text></Pressable>
+            <Pressable onPress={() => { if (mode === 'newpass') cancelLinkRecovery(); go('login'); }} style={s.linkBtn}><Text style={s.link}>Voltar para o login</Text></Pressable>
           )}
         </View>
       </ScrollView>

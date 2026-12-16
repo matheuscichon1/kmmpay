@@ -1,4 +1,4 @@
-import { AUTH_REDIRECT } from './deeplink';
+export const AUTH_REDIRECT = 'kmmpay://auth'; // links dos e-mails voltam para o app
 import * as SecureStore from 'expo-secure-store';
 import { supabase } from './supabase';
 
@@ -141,7 +141,45 @@ export function onRecoveryFinished(cb: () => void) {
   return () => listeners.delete(cb);
 }
 
-/* ---------- Esqueci a senha: código por e-mail ---------- */
+/* ---------- Redefinição pelo link do e-mail ----------
+ * O link abre o app com uma sessão temporária; o app só entra depois que a nova senha for salva. */
+let linkRecoveryPending = false;
+const recoveryAsk = new Set<() => void>();
+export const isLinkRecoveryPending = () => linkRecoveryPending;
+export function onLinkRecovery(cb: () => void) {
+  recoveryAsk.add(cb);
+  return () => { recoveryAsk.delete(cb); };
+}
+export function beginLinkRecovery() {
+  recovering = true;
+}
+export function linkRecoveryReady() {
+  linkRecoveryPending = true;
+  recoveryAsk.forEach((l) => l());
+}
+function endLinkRecovery() {
+  linkRecoveryPending = false;
+  recovering = false;
+  listeners.forEach((l) => l());
+}
+/** Salva a nova senha na sessão aberta pelo link. */
+export async function finishLinkRecovery(newPassword: string): Promise<Result> {
+  const { data } = await supabase.auth.getSession();
+  const email = data.session?.user.email ?? '';
+  if (!isStrongPassword(newPassword, { email })) return { ok: false, error: 'A nova senha não atende aos requisitos de segurança.' };
+  const u = await supabase.auth.updateUser({ password: newPassword });
+  if (u.error) return translate(u.error);
+  await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
+  markInteractive();
+  endLinkRecovery();
+  return { ok: true };
+}
+export async function cancelLinkRecovery() {
+  await supabase.auth.signOut().catch(() => {});
+  endLinkRecovery();
+}
+
+/* ---------- Esqueci a senha: link ou código por e-mail ---------- */
 /** Envia o código de redefinição. Sempre responde ok (não revela se o e-mail tem conta). */
 export async function requestPasswordReset(email: string): Promise<Result> {
   const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: AUTH_REDIRECT });
