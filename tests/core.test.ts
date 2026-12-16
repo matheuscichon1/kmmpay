@@ -80,3 +80,15 @@ test('atualizador de APK: só oferece versão maior', async () => {
   assert.ok(!isNewer({ versionCode: 6 }, 7));
   assert.ok(!isNewer({ versionCode: 7.5 }, 7));
 });
+
+test('notificações: textos sem "(s)" e com plural correto', async () => {
+  const n = await import('../src/notifyText');
+  const t = { type: 'receita' as const, description: 'Venda', amount: 1500, dueDate: '2026-12-18', counterparty: 'Padaria Silva' };
+  assert.match(n.beforeText(t, 2).title, /^A receber em 2 dias: R\$\s1\.500,00$/);
+  assert.match(n.beforeText(t, 1).title, /amanhã/);
+  assert.equal(n.beforeText(t, 2).body, 'Venda · Padaria Silva · vence sex. 18/12');
+  assert.match(n.dueText({ ...t, type: 'despesa' }).title, /^Pagamento hoje/);
+  assert.equal(n.overdueText(1, 420, 0).title, '1 conta vencida');
+  assert.equal(n.overdueText(3, 420, 1500).title, '3 contas vencidas');
+  assert.ok(!/\(s\)/.test(JSON.stringify([n.beforeText(t, 3), n.dueText(t), n.overdueText(2, 1, 1)])));
+});

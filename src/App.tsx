@@ -1,6 +1,7 @@
 import { checkForUpdate } from './ota';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { hasExactAlarms, requestExactAlarms } from './notifications';
+import * as Notifications from 'expo-notifications';
+import { ACTION_MARK, hasExactAlarms, requestExactAlarms } from './notifications';
 import { listenAuthLinks } from './deeplink';
 import { Icon, IconName } from './components/Icon';
 import { RestoreGate } from './screens/Restore';
@@ -8,7 +9,7 @@ import * as ScreenCapture from 'expo-screen-capture';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { isFreshInteractiveLogin, isRecovering, logout, onRecoveryFinished } from './auth';
@@ -42,9 +43,26 @@ const AUTO_LOCK_MS = 60_000; // bloqueia após 1 min em segundo plano
 
 function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWiped: () => void; freshLogin: boolean }) {
   const insets = useSafeAreaInsets();
-  const { ready, settings } = useStore();
+  const { ready, settings, transactions, togglePaid } = useStore();
   const [locked, setLocked] = useState<boolean | null>(null); // null = ainda verificando
   const [tab, setTab] = useState<Tab>('dashboard');
+  // Toque na notificação: abre Contas; botão "Marcar como pago/recebido": quita depois do desbloqueio.
+  const [pendingResp, setPendingResp] = useState<Notifications.NotificationResponse | null>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    Notifications.getLastNotificationResponseAsync().then((r) => r && setPendingResp(r)).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(setPendingResp);
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!pendingResp || !ready || locked !== false) return;
+    const data = pendingResp.notification.request.content.data as { txId?: string };
+    const tx = data?.txId ? transactions.find((t) => t.id === data.txId) : undefined;
+    if (pendingResp.actionIdentifier === ACTION_MARK && tx && !tx.paid) togglePaid(tx.id);
+    setTab('lembretes');
+    Notifications.clearLastNotificationResponseAsync?.().catch(() => {});
+    setPendingResp(null);
+  }, [pendingResp, ready, locked, transactions, togglePaid]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const bgAt = useRef(0);

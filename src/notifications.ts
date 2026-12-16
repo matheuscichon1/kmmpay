@@ -1,7 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { Settings, Transaction } from './types';
-import { brl, fromISODate } from './utils';
+import { COLORS, beforeText, dueText, overdueText } from './notifyText';
+import { fromISODate } from './utils';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -13,6 +14,17 @@ Notifications.setNotificationHandler({
 });
 
 const CHANNEL = 'lembretes';
+export const ACTION_MARK = 'marcar';
+
+/** Botões na própria notificação ("Marcar como pago/recebido" abre o app, que pede desbloqueio). */
+async function setupCategories() {
+  await Notifications.setNotificationCategoryAsync('pagar', [
+    { identifier: ACTION_MARK, buttonTitle: 'Marcar como pago', options: { opensAppToForeground: true } },
+  ]).catch(() => {});
+  await Notifications.setNotificationCategoryAsync('receber', [
+    { identifier: ACTION_MARK, buttonTitle: 'Marcar como recebido', options: { opensAppToForeground: true } },
+  ]).catch(() => {});
+}
 
 export async function requestPermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
@@ -21,7 +33,9 @@ export async function requestPermission(): Promise<boolean> {
       name: 'Lembretes de contas',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#3348C8',
     });
+    await setupCategories();
   }
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return true;
@@ -29,10 +43,16 @@ export async function requestPermission(): Promise<boolean> {
   return req.granted;
 }
 
-async function scheduleAt(date: Date, title: string, body: string, data: Record<string, unknown>): Promise<string | null> {
+async function scheduleAt(
+  date: Date,
+  title: string,
+  body: string,
+  data: Record<string, unknown>,
+  look: { color?: string; categoryIdentifier?: string } = {},
+): Promise<string | null> {
   if (date.getTime() <= Date.now()) return null;
   return Notifications.scheduleNotificationAsync({
-    content: { title, body, data, sound: true },
+    content: { title, body, data, sound: true, ...look },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL },
   });
 }
@@ -44,8 +64,7 @@ const MAX_TX = 150;
 export async function scheduleForTransaction(tx: Transaction, s: Settings): Promise<string[]> {
   if (Platform.OS === 'web' || !s.notificationsEnabled || tx.paid) return [];
   const isPagar = tx.type === 'despesa';
-  const label = isPagar ? 'Conta a pagar' : 'Conta a receber';
-  const verb = isPagar ? 'pagar' : 'receber';
+  const look = { color: isPagar ? COLORS.despesa : COLORS.receita, categoryIdentifier: isPagar ? 'pagar' : 'receber' };
   const ids: string[] = [];
 
   const due = fromISODate(tx.dueDate);
@@ -57,20 +76,12 @@ export async function scheduleForTransaction(tx: Transaction, s: Settings): Prom
   if (s.daysBefore > 0) {
     const before = new Date(due);
     before.setDate(before.getDate() - s.daysBefore);
-    const id = await scheduleAt(
-      before,
-      `⏰ ${label} em ${s.daysBefore} dia(s)`,
-      `${tx.description} — ${brl(tx.amount)} vence em ${s.daysBefore} dia(s).`,
-      { txId: tx.id },
-    );
+    const n = beforeText(tx, s.daysBefore);
+    const id = await scheduleAt(before, n.title, n.body, { txId: tx.id }, look);
     if (id) ids.push(id);
   }
-  const id = await scheduleAt(
-    due,
-    `📅 ${label} vence hoje`,
-    `Não esqueça de ${verb}: ${tx.description} — ${brl(tx.amount)}.`,
-    { txId: tx.id },
-  );
+  const n = dueText(tx);
+  const id = await scheduleAt(due, n.title, n.body, { txId: tx.id }, look);
   if (id) ids.push(id);
   return ids;
 }
@@ -111,12 +122,8 @@ export async function rescheduleAll(txs: Transaction[], s: Settings): Promise<Tr
       const when = new Date();
       when.setDate(when.getDate() + 1);
       when.setHours(s.hour, 0, 0, 0);
-      await scheduleAt(
-        when,
-        `⚠️ ${overdue.length} lançamento(s) vencido(s)`,
-        `A pagar: ${brl(pagar)} · A receber: ${brl(receber)}`,
-        { overdue: true },
-      );
+      const n = overdueText(overdue.length, pagar, receber);
+      await scheduleAt(when, n.title, n.body, { overdue: true }, { color: COLORS.alerta });
     }
   }
   return out;
