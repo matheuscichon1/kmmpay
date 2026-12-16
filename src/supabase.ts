@@ -38,6 +38,7 @@ export const supabase = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL!, proc
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    flowType: 'pkce', // o link do e-mail só funciona no aparelho que pediu (sem sessão forjada por link)
   },
 });
 

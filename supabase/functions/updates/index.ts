@@ -19,6 +19,7 @@ async function authorized(req: Request) {
   return !!data;
 }
 
+const ALLOWED_TYPES = ['application/json', 'application/javascript', 'image/png', 'image/webp', 'image/jpeg', 'font/ttf', 'application/octet-stream'];
 const SAFE_PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 
 async function upload(req: Request) {
@@ -26,12 +27,32 @@ async function upload(req: Request) {
   const path = new URL(req.url).searchParams.get('path') ?? '';
   if (!SAFE_PATH.test(path) || path.includes('..')) return new Response('bad path', { status: 400 });
   const body = new Uint8Array(await req.arrayBuffer());
+  if (body.length > 20 * 1024 * 1024) return new Response('too large', { status: 413 });
+  const type = req.headers.get('content-type') ?? '';
+  const contentType = ALLOWED_TYPES.includes(type) ? type : 'application/octet-stream';
+  // Anti-rollback: não aceita um manifesto mais antigo que o publicado
+  if (path.endsWith('latest.json')) {
+    try {
+      const next = JSON.parse(new TextDecoder().decode(body));
+      const cur = await admin.storage.from(BUCKET).download(path);
+      if (cur.data) {
+        const prev = JSON.parse(await cur.data.text());
+        const at = (m: { manifest?: string }) => Date.parse(JSON.parse(m.manifest ?? '{}').createdAt);
+        if (!(at(next) > at(prev))) return new Response('stale manifest', { status: 409 });
+      }
+    } catch {
+      return new Response('bad manifest', { status: 400 });
+    }
+  }
   const { error } = await admin.storage.from(BUCKET).upload(path, body, {
     upsert: true,
-    contentType: req.headers.get('content-type') ?? 'application/octet-stream',
+    contentType,
     cacheControl: path.endsWith('latest.json') ? '0' : '31536000',
   });
-  if (error) return new Response(error.message, { status: 500 });
+  if (error) {
+    console.error('upload', error.message);
+    return new Response('upload failed', { status: 500 });
+  }
   return new Response('ok');
 }
 

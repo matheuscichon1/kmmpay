@@ -1,10 +1,10 @@
 import { Icon } from '../components/Icon';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LogoIcon } from '../components/Logo';
 import PatternPad from '../components/PatternPad';
 import PinPad from '../components/PinPad';
-import { authenticateBiometric, biometricLabel, biometricTypes, getLockKind, LockKind, patternToString, verifySecret } from '../security';
+import { authenticateBiometric, biometricLabel, biometricTypes, getLockKind, LockKind, patternToString, removePin, verifySecret } from '../security';
 import { colors } from '../theme';
 
 /** Tela de desbloqueio: PIN ou padrão, com atalho para rosto/digital. */
@@ -31,6 +31,11 @@ export default function Lock({ onUnlock, biometric, onUsePassword }: { onUnlock:
   const check = async (value: string) => {
     const r = await verifySecret(value);
     if (r.ok) return onUnlock();
+    if (r.mustUsePassword) {
+      await removePin();
+      Alert.alert('Acesso bloqueado', 'Muitas tentativas erradas. Entre com seu e-mail e senha e cadastre um novo PIN ou padrão.');
+      return onUsePassword();
+    }
     if (r.lockedMs) setMsg(`Muitas tentativas. Tente novamente em ${Math.ceil(r.lockedMs / 60000)} min.`);
     else setMsg(`${kind === 'pattern' ? 'Padrão' : 'PIN'} incorreto. ${r.remaining} tentativa(s) restante(s).`);
   };

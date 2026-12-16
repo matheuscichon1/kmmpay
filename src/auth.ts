@@ -174,6 +174,10 @@ export async function finishLinkRecovery(newPassword: string): Promise<Result> {
   endLinkRecovery();
   return { ok: true };
 }
+/** Link recusado: sai do modo de recuperação sem mexer em sessão nenhuma. */
+export function abortLinkRecovery() {
+  endLinkRecovery();
+}
 export async function cancelLinkRecovery() {
   await supabase.auth.signOut().catch(() => {});
   endLinkRecovery();
@@ -182,7 +186,7 @@ export async function cancelLinkRecovery() {
 /* ---------- Esqueci a senha: link ou código por e-mail ---------- */
 /** Envia o código de redefinição. Sempre responde ok (não revela se o e-mail tem conta). */
 export async function requestPasswordReset(email: string): Promise<Result> {
-  const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: AUTH_REDIRECT });
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: `${AUTH_REDIRECT}?flow=recovery` });
   if (error) {
     const t = translate(error);
     if (t.error.startsWith('Muitas') || t.error.startsWith('Sem conexão')) return t;

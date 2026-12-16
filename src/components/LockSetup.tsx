@@ -5,7 +5,7 @@ import { colors } from '../theme';
 import PatternPad from './PatternPad';
 import PinPad from './PinPad';
 
-/** Cadastro de PIN (6 dígitos) ou padrão (mín. 4 pontos), com confirmação. */
+/** Cadastro de PIN (6 dígitos) ou padrão (mín. 5 pontos), com confirmação. */
 export default function LockSetup({ kind, visible, onDone, onCancel }: { kind: LockKind; visible: boolean; onDone: () => void; onCancel: () => void }) {
   const [first, setFirst] = useState('');
   const [value, setValue] = useState('');
@@ -36,7 +36,7 @@ export default function LockSetup({ kind, visible, onDone, onCancel }: { kind: L
 
   const onPattern = (p: number[]) => {
     setMsg('');
-    if (!first && !isValidPattern(p)) return setMsg('Ligue pelo menos 4 pontos.');
+    if (!first && !isValidPattern(p)) return setMsg('Ligue pelo menos 5 pontos.');
     submit(patternToString(p));
   };
 

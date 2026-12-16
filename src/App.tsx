@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { hasExactAlarms, requestExactAlarms } from './notifications';
 import { listenAuthLinks } from './deeplink';
 import { Icon, IconName } from './components/Icon';
+import * as ScreenCapture from 'expo-screen-capture';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
@@ -42,11 +43,23 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const bgAt = useRef(0);
+  const pinRef = useRef(false);
+  const [hidden, setHidden] = useState(false); // cobre a tela fora de foco
+
+  // Impede print, gravação de tela e prévia na lista de apps recentes (FLAG_SECURE)
+  useEffect(() => {
+    ScreenCapture.preventScreenCaptureAsync('kmmpay').catch(() => {});
+  }, []);
 
   // Desbloqueio inicial: só exige PIN se o bloqueio estiver ativo e houver PIN cadastrado
   useEffect(() => {
     if (!ready) return;
-    (async () => setLocked(!freshLogin && settings.lockEnabled && (await hasPin())))();
+    // O PIN no cofre do Android decide o bloqueio (um ajuste adulterado não o desliga)
+    (async () => {
+      const pin = await hasPin();
+      pinRef.current = pin;
+      setLocked(!freshLogin && pin);
+    })();
   }, [ready]);
 
   // Procura atualização pelo ar depois do desbloqueio
@@ -68,16 +81,25 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
 
   // Bloqueio automático ao voltar do segundo plano
   useEffect(() => {
-    const sub = AppState.addEventListener('change', async (st) => {
-      if (st === 'background') bgAt.current = Date.now();
-      if (st === 'active' && bgAt.current && Date.now() - bgAt.current > AUTO_LOCK_MS && settings.lockEnabled && (await hasPin())) setLocked(true);
+    const sub = AppState.addEventListener('change', (st) => {
+      setHidden(st === 'background');
+      if (st === 'background') {
+        bgAt.current = Date.now();
+        hasPin().then((p) => (pinRef.current = p));
+      }
+      if (st === 'active' && bgAt.current && pinRef.current) {
+        const away = Date.now() - bgAt.current;
+        if (away > AUTO_LOCK_MS || away < 0) setLocked(true); // relógio voltou: bloqueia
+      }
     });
     return () => sub.remove();
-  }, [settings.lockEnabled]);
+  }, []);
 
   if (!ready || locked === null) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
 
   if (locked) return <Lock biometric={settings.biometricEnabled} onUnlock={() => setLocked(false)} onUsePassword={onSignOut} />;
+
+  if (hidden && pinRef.current) return <View style={[s.root, { backgroundColor: colors.navy }]} />;
 
 
   const openEdit = (tx: Transaction) => { setEditing(tx); setFormOpen(true); };

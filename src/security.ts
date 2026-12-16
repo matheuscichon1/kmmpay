@@ -1,5 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
+import { pbkdf2Async } from '@noble/hashes/pbkdf2.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { isEncrypted } from './crypto';
@@ -37,14 +40,19 @@ export async function saveConsent(): Promise<Consent> {
   return c;
 }
 
-/* ---------- Segredo de acesso: PIN ou padrão (hash SHA-256 + salt no Keystore do Android) ---------- */
+/* ---------- Segredo de acesso: PIN ou padrão (PBKDF2-SHA256 + salt no Keystore do Android) ---------- */
 export type LockKind = 'pin' | 'pattern';
 const KIND_KEY = 'kmmpay_lock_kind';
-const hash = (v: string, salt: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${v}`);
+const legacyHash = (v: string, salt: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${v}`);
+const KDF_ITER = 60_000; // lento de propósito: dificulta testar todos os PINs se o cofre vazar
+async function slowHash(v: string, salt: string) {
+  const out = await pbkdf2Async(sha256, v, salt, { c: KDF_ITER, dkLen: 32, asyncTick: 20 });
+  return `v2:${bytesToHex(out)}`;
+}
 
 export const isValidPin = (pin: string) => /^\d{6}$/.test(pin) && !/^(\d)\1+$/.test(pin) && !'0123456789'.includes(pin) && !'9876543210'.includes(pin);
-/** Padrão: pontos 0-8 sem repetição, mínimo 4 pontos. */
-export const isValidPattern = (p: number[]) => p.length >= 4 && new Set(p).size === p.length && p.every((n) => n >= 0 && n <= 8);
+/** Padrão: pontos 0-8 sem repetição, mínimo 5 pontos. */
+export const isValidPattern = (p: number[]) => p.length >= 5 && new Set(p).size === p.length && p.every((n) => n >= 0 && n <= 8);
 export const patternToString = (p: number[]) => p.join('-');
 
 export async function getLockKind(): Promise<LockKind | null> {
@@ -56,7 +64,7 @@ export const hasPin = async () => !!(await getLockKind());
 export async function setSecret(kind: LockKind, value: string) {
   const salt = Crypto.randomUUID();
   await SecureStore.setItemAsync(SALT_KEY, salt);
-  await SecureStore.setItemAsync(PIN_KEY, await hash(value, salt));
+  await SecureStore.setItemAsync(PIN_KEY, await slowHash(value, salt));
   await SecureStore.setItemAsync(KIND_KEY, kind);
   await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
 }
@@ -64,25 +72,53 @@ export async function removePin() {
   await Promise.all([PIN_KEY, SALT_KEY, ATTEMPTS_KEY, KIND_KEY].map((k) => SecureStore.deleteItemAsync(k)));
 }
 
-interface Attempts { count: number; lockedUntil: number }
+interface Attempts { count: number; strikes: number; lockedUntil: number; lastFail: number }
 async function getAttempts(): Promise<Attempts> {
-  const raw = await SecureStore.getItemAsync(ATTEMPTS_KEY);
-  return raw ? JSON.parse(raw) : { count: 0, lockedUntil: 0 };
+  try {
+    const a = JSON.parse((await SecureStore.getItemAsync(ATTEMPTS_KEY)) ?? '{}');
+    return { count: a.count | 0, strikes: a.strikes | 0, lockedUntil: +a.lockedUntil || 0, lastFail: +a.lastFail || 0 };
+  } catch {
+    return { count: 0, strikes: 3, lockedUntil: 0, lastFail: 0 }; // registro adulterado: trata como suspeito
+  }
 }
 
-/** Confere PIN/padrão. Após 5 erros, bloqueia por 5 min (anti força bruta). */
-export async function verifySecret(value: string): Promise<{ ok: boolean; lockedMs: number; remaining: number }> {
+/** Após tantos bloqueios seguidos, o PIN/padrão é apagado e só entra com e-mail e senha. */
+export const MAX_STRIKES = 3;
+
+/**
+ * Confere PIN/padrão. A cada 5 erros, bloqueia por 5, 20 e 80 min (dobra a espera);
+ * no 3º bloqueio exige e-mail e senha. Relógio atrasado de propósito não encurta a espera.
+ */
+export async function verifySecret(value: string): Promise<{ ok: boolean; lockedMs: number; remaining: number; mustUsePassword?: boolean }> {
   const a = await getAttempts();
-  if (a.lockedUntil > Date.now()) return { ok: false, lockedMs: a.lockedUntil - Date.now(), remaining: 0 };
+  const now = Date.now();
+  if (a.strikes >= MAX_STRIKES) return { ok: false, lockedMs: 0, remaining: 0, mustUsePassword: true };
+  if (now < a.lastFail) a.lockedUntil = Math.max(a.lockedUntil, a.lastFail + LOCKOUT_MS); // relógio voltou
+  if (a.lockedUntil > now) return { ok: false, lockedMs: a.lockedUntil - now, remaining: 0 };
   const [stored, salt] = await Promise.all([SecureStore.getItemAsync(PIN_KEY), SecureStore.getItemAsync(SALT_KEY)]);
-  if (stored && salt && (await hash(value, salt)) === stored) {
+  let ok = false;
+  if (stored && salt) {
+    if (stored.startsWith('v2:')) ok = (await slowHash(value, salt)) === stored;
+    else if ((await legacyHash(value, salt)) === stored) {
+      ok = true;
+      await SecureStore.setItemAsync(PIN_KEY, await slowHash(value, salt)); // migra para o hash lento
+    }
+  }
+  if (ok) {
     await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
     return { ok: true, lockedMs: 0, remaining: MAX_ATTEMPTS };
   }
   const count = a.count + 1;
-  const next: Attempts = count >= MAX_ATTEMPTS ? { count: 0, lockedUntil: Date.now() + LOCKOUT_MS } : { count, lockedUntil: 0 };
+  let next: Attempts = { ...a, count, lastFail: Math.max(now, a.lastFail) };
+  let lockedMs = 0;
+  if (count >= MAX_ATTEMPTS) {
+    const strikes = a.strikes + 1;
+    lockedMs = LOCKOUT_MS * 4 ** (strikes - 1);
+    next = { count: 0, strikes, lockedUntil: now + lockedMs, lastFail: next.lastFail };
+  }
   await SecureStore.setItemAsync(ATTEMPTS_KEY, JSON.stringify(next));
-  return { ok: false, lockedMs: next.lockedUntil ? LOCKOUT_MS : 0, remaining: MAX_ATTEMPTS - count };
+  if (next.strikes >= MAX_STRIKES) return { ok: false, lockedMs: 0, remaining: 0, mustUsePassword: true };
+  return { ok: false, lockedMs, remaining: MAX_ATTEMPTS - count };
 }
 
 /* ---------- Biometria: rosto e digital ---------- */
