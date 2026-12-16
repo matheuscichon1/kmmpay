@@ -2,7 +2,7 @@
   "expo": {
     "name": "KMM Pay",
     "slug": "kmmpay",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
@@ -27,7 +27,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 4
+      "versionCode": 5
     },
     "plugins": [
       [
@@ -52,13 +52,14 @@
           "imageWidth": 160,
           "backgroundColor": "#16202D"
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "platforms": [
       "android"
     ],
     "scheme": "kmmpay",
-    "runtimeVersion": "2",
+    "runtimeVersion": "3",
     "updates": {
       "url": "https://hllrxbqfobuxuzcoeohe.supabase.co/functions/v1/updates",
       "enabled": true,

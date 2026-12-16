@@ -25,6 +25,7 @@ import Transactions from './screens/Transactions';
 import { StoreProvider, useStore } from './store';
 import { colors , isDark } from './theme';
 import { Transaction } from './types';
+import { registerDailyBackup } from './dailyBackup';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -64,6 +65,7 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
   }, [ready]);
 
   // Procura atualização pelo ar depois do desbloqueio
+  useEffect(() => { if (ready) registerDailyBackup().catch(() => {}); }, [ready]);
   useEffect(() => { if (ready && locked === false) checkForUpdate(true); }, [ready, locked]);
 
   // Uma vez: pede a permissão de horário exato para os lembretes não atrasarem
