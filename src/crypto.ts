@@ -68,3 +68,30 @@ export async function openJSON(userId: string, slot: string, raw: string | null)
   const pt = gcm(key, hexToBytes(nonceHex), utf8ToBytes(`${userId}|${slot}`)).decrypt(hexToBytes(ctHex));
   return new TextDecoder().decode(pt);
 }
+
+/* ---------- Chave para o backup na nuvem ---------- */
+export async function hasLocalKey(userId: string) {
+  return !!(await SecureStore.getItemAsync(keyName(userId)));
+}
+export async function exportKeyHex(userId: string) {
+  return bytesToHex(await getKey(userId));
+}
+export async function importKeyHex(userId: string, hex: string) {
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error('chave inválida');
+  await SecureStore.setItemAsync(keyName(userId), hex);
+  cached = { userId, key: hexToBytes(hex) };
+}
+/** Cifra/decifra bytes com a chave do usuário (usado no arquivo de backup). */
+export async function sealBytes(userId: string, slot: string, data: Uint8Array): Promise<Uint8Array> {
+  const key = await getKey(userId);
+  const nonce = Crypto.getRandomBytes(12);
+  const ct = gcm(key, nonce, utf8ToBytes(`${userId}|${slot}`)).encrypt(data);
+  const out = new Uint8Array(12 + ct.length);
+  out.set(nonce);
+  out.set(ct, 12);
+  return out;
+}
+export async function openBytes(userId: string, slot: string, blob: Uint8Array): Promise<Uint8Array> {
+  const key = await getKey(userId);
+  return gcm(key, blob.slice(0, 12), utf8ToBytes(`${userId}|${slot}`)).decrypt(blob.slice(12));
+}

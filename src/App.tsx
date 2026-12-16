@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { hasExactAlarms, requestExactAlarms } from './notifications';
 import { listenAuthLinks } from './deeplink';
 import { Icon, IconName } from './components/Icon';
+import { RestoreGate } from './screens/Restore';
 import * as ScreenCapture from 'expo-screen-capture';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -175,9 +176,11 @@ export default function App() {
   };
 
   return (
-    <StoreProvider key={session.user.id} userId={session.user.id}>
-      <Main freshLogin={freshLogin} onSignOut={signOut} onWiped={() => { setFreshLogin(false); setConsent(false); setSession(null); }} />
-    </StoreProvider>
+    <RestoreGate key={session.user.id} userId={session.user.id}>
+      <StoreProvider userId={session.user.id}>
+        <Main freshLogin={freshLogin} onSignOut={signOut} onWiped={() => { setFreshLogin(false); setConsent(false); setSession(null); }} />
+      </StoreProvider>
+    </RestoreGate>
   );
 }
 

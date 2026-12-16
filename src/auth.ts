@@ -1,6 +1,7 @@
 export const AUTH_REDIRECT = 'kmmpay://auth'; // links dos e-mails voltam para o app
 import * as SecureStore from 'expo-secure-store';
 import { supabase } from './supabase';
+import { rememberLoginPassword, rewrapWithPassword } from './backup';
 
 /**
  * Autenticação com Supabase Auth (projeto kmmpay):
@@ -122,6 +123,7 @@ export async function login(email: string, password: string): Promise<Result> {
     }
     return t;
   }
+  rememberLoginPassword(password); // só na memória, para abrir um backup num celular novo
   await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
   return { ok: true };
 }
@@ -169,6 +171,10 @@ export async function finishLinkRecovery(newPassword: string): Promise<Result> {
   if (!isStrongPassword(newPassword, { email })) return { ok: false, error: 'A nova senha não atende aos requisitos de segurança.' };
   const u = await supabase.auth.updateUser({ password: newPassword });
   if (u.error) return translate(u.error);
+  if (data.session) {
+    await rewrapWithPassword(data.session.user.id, newPassword).catch(() => {});
+    rememberLoginPassword(newPassword);
+  }
   await SecureStore.deleteItemAsync(ATTEMPTS_KEY);
   markInteractive();
   endLinkRecovery();
@@ -231,7 +237,9 @@ export async function changePassword(current: string, next: string): Promise<Res
   const re = await supabase.auth.signInWithPassword({ email, password: current });
   if (re.error) return { ok: false, error: 'Senha atual incorreta.' };
   const { error } = await supabase.auth.updateUser({ password: next });
-  return error ? translate(error) : { ok: true };
+  if (error) return translate(error);
+  await rewrapWithPassword(data.user!.id, next).catch(() => {});
+  return { ok: true };
 }
 
 export async function getProfile() {

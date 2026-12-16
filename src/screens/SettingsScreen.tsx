@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { getProfile } from '../auth';
+import { BackupCard } from '../components/BackupCard';
 import CategoryManager from '../components/CategoryManager';
 import ChangePassword from '../components/ChangePassword';
 import { TextInput } from 'react-native';
@@ -156,6 +157,9 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         </View>
         {!!limitErr && <Text style={{ color: colors.despesa, fontSize: 12, marginTop: 4 }}>{limitErr}</Text>}
       </Card>
+
+      <Text style={s.section}>Backup</Text>
+      {profile && <BackupCard email={profile.email} />}
 
       <Text style={s.section}>Aplicativo</Text>
       <Card>

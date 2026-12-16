@@ -5,6 +5,7 @@ import { cancelIds, requestPermission, rescheduleAll, scheduleForTransaction } f
 import { deleteAccount } from './auth';
 import { parseStoredTransactions, removePin } from './security';
 import { maskDocument, maskPixKey, normalizePixKey, onlyDigits } from './br';
+import { deleteCloudBackup, scheduleBackup, uploadBackup } from './backup';
 import { decrypt, destroyKey, encrypt, openJSON, sealJSON } from './crypto';
 import { sanitizeText } from './security';
 import { Category, DEFAULT_CATEGORIES, MAX_CATEGORY_NAME, SensitiveInput, Settings, Transaction, TxType } from './types';
@@ -53,6 +54,8 @@ interface Store {
   /** Exclui se não houver lançamentos; se houver, arquiva. */
   removeCategory: (id: string) => Promise<'deleted' | 'archived'>;
   restoreCategory: (id: string) => Promise<void>;
+  userId: string;
+  backupNow: () => Promise<boolean>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -64,21 +67,26 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   const CAT_KEY = `@kmmpay/${userId}/categories`;
   const [categories, setCategories] = useState<Category[]>([]);
   const catRef = useRef<Category[]>([]);
+  const txRef = useRef<Transaction[]>([]);
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
+  // Backup na nuvem (cifrado) poucos segundos depois de qualquer alteração
+  const backupSoon = () =>
+    scheduleBackup(userId, () => ({ transactions: txRef.current, categories: catRef.current, settings: settingsRef.current }));
   const persistCats = async (cats: Category[]) => {
     catRef.current = cats;
     setCategories(cats);
     await AsyncStorage.setItem(CAT_KEY, await sealJSON(userId, 'categories', cats));
+    backupSoon();
   };
   const [ready, setReady] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const txRef = useRef<Transaction[]>([]);
-  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
 
   const persist = useCallback(async (txs: Transaction[]) => {
     txRef.current = txs;
     setTransactions(txs);
     await AsyncStorage.setItem(TX_KEY, await sealJSON(userId, 'transactions', txs));
+    backupSoon();
   }, []);
 
   useEffect(() => {
@@ -209,12 +217,16 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     settingsRef.current = s;
     setSettings(s);
     await AsyncStorage.setItem(SETTINGS_KEY, await sealJSON(userId, 'settings', s));
+    backupSoon();
     if (s.notificationsEnabled) await requestPermission();
     await persist(await rescheduleAll(txRef.current, s));
   };
 
+  const backupNow = () => uploadBackup(userId, { transactions: txRef.current, categories: catRef.current, settings: settingsRef.current });
+
   /** Direito de eliminação (LGPD art. 18, VI): apaga conta, dados, PIN, consentimento e lembretes. */
   const wipeAll = async () => {
+    await deleteCloudBackup(userId).catch(() => {});
     await deleteAccount(); // primeiro no servidor; se falhar, nada é apagado localmente
     await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
     await AsyncStorage.clear();
@@ -272,7 +284,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   };
 
   return (
-    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll, reveal, categories, addCategory, renameCategory, removeCategory, restoreCategory }}>
+    <Ctx.Provider value={{ ready, transactions, settings, add, update, remove, togglePaid, saveSettings, wipeAll, reveal, categories, addCategory, renameCategory, removeCategory, restoreCategory, userId, backupNow }}>
       {children}
     </Ctx.Provider>
   );
