@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Appearance, AppState } from 'react-native';
 import { markThemeReload } from './themeReload';
 import * as Updates from 'expo-updates';
@@ -20,5 +21,5 @@ export default function Root() {
     });
     return () => sub.remove();
   }, []);
-  return App ? <App /> : <View style={{ flex: 1, backgroundColor: '#16202D' }} />;
+  return App ? <SafeAreaProvider><App /></SafeAreaProvider> : <View style={{ flex: 1, backgroundColor: '#16202D' }} />;
 }

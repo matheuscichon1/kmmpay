@@ -8,7 +8,8 @@ import * as ScreenCapture from 'expo-screen-capture';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { isFreshInteractiveLogin, isRecovering, logout, onRecoveryFinished } from './auth';
 import { supabase } from './supabase';
@@ -40,6 +41,7 @@ const TABS: { key: Tab; label: string; icon: IconName; title: string }[] = [
 const AUTO_LOCK_MS = 60_000; // bloqueia após 1 min em segundo plano
 
 function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWiped: () => void; freshLogin: boolean }) {
+  const insets = useSafeAreaInsets();
   const { ready, settings } = useStore();
   const [locked, setLocked] = useState<boolean | null>(null); // null = ainda verificando
   const [tab, setTab] = useState<Tab>('dashboard');
@@ -115,7 +117,7 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
   const openNew = () => { setEditing(null); setFormOpen(true); };
 
   return (
-    <SafeAreaView style={s.root}>
+    <View style={[s.root, { paddingTop: Math.max(insets.top, 24) + 8 }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={s.topbar}>
         <Logo height={26} />
@@ -129,12 +131,12 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
       </View>
 
       {tab !== 'ajustes' && (
-        <Pressable style={({ pressed }) => [s.fab, pressed && { opacity: 0.8 }]} onPress={openNew} accessibilityLabel="Adicionar lançamento">
+        <Pressable style={({ pressed }) => [s.fab, { bottom: s.fab.bottom + insets.bottom }, pressed && { opacity: 0.8 }]} onPress={openNew} accessibilityLabel="Adicionar lançamento">
           <Text style={s.fabText}>+</Text>
         </Pressable>
       )}
 
-      <View style={s.tabbar}>
+      <View style={[s.tabbar, { paddingBottom: 8 + insets.bottom }]}>
         {TABS.map((t) => (
           <Pressable key={t.key} style={s.tab} onPress={() => setTab(t.key)}>
             <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === t.key ? colors.primaryTint : 'transparent' }}>
@@ -146,7 +148,7 @@ function Main({ onSignOut, onWiped, freshLogin }: { onSignOut: () => void; onWip
       </View>
 
       <TxForm visible={formOpen} editing={editing} onClose={() => setFormOpen(false)} />
-    </SafeAreaView>
+    </View>
   );
 }
 
