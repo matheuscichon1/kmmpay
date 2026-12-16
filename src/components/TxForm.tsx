@@ -367,7 +367,7 @@ export default function TxForm({ visible, onClose, editing, defaultType = 'despe
             <Text style={[s.label, { marginTop: 10 }]}>Data</Text>
             <DateField value={paidDate} onChange={setPaidDate} max={todayISO()} />
             <View style={{ height: 10 }} />
-            <Button title={`Registrar ${type === 'receita' ? 'recebimento' : 'pagamento'} parcial`} color={accent} outline onPress={registerPartial} />
+            <Button title="Registrar parcial" color={accent} outline onPress={registerPartial} />
           </View>
         )}
 

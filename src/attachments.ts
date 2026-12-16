@@ -36,9 +36,9 @@ export async function pickAttachment(userId: string, from: 'camera' | 'galeria' 
       const a = r.assets[0];
       return save(userId, a.uri, a.mimeType ?? 'application/pdf', a.name ?? 'comprovante');
     }
-    const perm = from === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Comprovante', from === 'camera' ? 'Permita o uso da câmera para fotografar o comprovante.' : 'Permita o acesso às fotos para escolher o comprovante.');
+    // Galeria usa o seletor de fotos do Android (sem pedir acesso a todas as fotos)
+    if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+      Alert.alert('Comprovante', 'Permita o uso da câmera para fotografar o comprovante.');
       return null;
     }
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.5, exif: false };

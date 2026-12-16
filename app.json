@@ -20,7 +20,8 @@
         "VIBRATE",
         "USE_BIOMETRIC",
         "USE_FINGERPRINT",
-        "REQUEST_INSTALL_PACKAGES"
+        "REQUEST_INSTALL_PACKAGES",
+        "CAMERA"
       ],
       "allowBackup": false,
       "blockedPermissions": [
