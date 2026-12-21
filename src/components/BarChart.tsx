@@ -66,7 +66,7 @@ export default function BarChart({ data, selected, onSelect, height = 200, showR
                   y={top}
                   width={groupW - 2}
                   height={plotH + bottom}
-                  fill={isSel ? '#E8EEFF' : 'transparent'}
+                  fill={isSel ? colors.primaryTint : 'transparent'}
                   rx={6}
                 />
                 <Rect x={cx - barW - 1} y={zeroY - hR} width={barW} height={hR} fill={colors.receita} rx={2} />

@@ -20,7 +20,7 @@ export default function PinPad({ value, onChange, length = 6, onBiometric }: { v
             <Pressable
               key={k}
               accessibilityLabel={k === 'del' ? 'Apagar' : k === 'bio' ? 'Usar biometria' : k}
-              style={({ pressed }) => [s.key, pressed && { backgroundColor: '#DDE3EC' }]}
+              style={({ pressed }) => [s.key, pressed && { backgroundColor: colors.subtlePressed }]}
               onPress={() => (k === 'del' ? onChange(value.slice(0, -1)) : k === 'bio' ? onBiometric?.() : value.length < length && onChange(value + k))}
             >
               <Text style={s.keyText}>{label}</Text>

@@ -117,7 +117,7 @@ export default function CategoryManager({ visible, onClose }: { visible: boolean
 const s = StyleSheet.create({
   h1: { fontSize: 24, fontWeight: '800', color: colors.text, marginVertical: 12 },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted, marginBottom: 8 },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: '#fff', color: colors.text },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: colors.surface, color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
   name: { fontSize: 15, color: colors.text, fontWeight: '600' },
   meta: { fontSize: 12, color: colors.muted },
