@@ -114,7 +114,7 @@ export default function Dashboard() {
 
       <Card style={{ backgroundColor: colors.navy, borderColor: colors.navy }}>
         <Text style={s.balanceLabel}>Resultado {basis} {mode === 'mensal' ? 'do mês' : 'do ano'}</Text>
-        <Text style={[s.balance, resultado < 0 && { color: '#FF9C9C' }]}>{brl(resultado)}</Text>
+        <Text style={[s.balance, resultado < 0 && { color: colors.despesaOnDark }]}>{brl(resultado)}</Text>
         <Text style={s.balanceSub}>
           {margem !== null ? `Margem ${margem.toFixed(0)}% das receitas` : 'Sem receitas no período'}
           {variacao !== null ? ` · ${variacao >= 0 ? '▲' : '▼'} ${Math.abs(variacao).toFixed(0)}% vs ${mode === 'mensal' ? 'mês' : 'ano'} anterior` : ''}
@@ -228,8 +228,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
   balanceLabel: { color: colors.primarySoft, fontSize: 13 },
-  balance: { color: '#fff', fontSize: 30, fontWeight: '800', marginVertical: 4 },
-  balanceSub: { color: '#DCE4FF', fontSize: 13 },
+  balance: { color: colors.onPrimary, fontSize: 30, fontWeight: '800', marginVertical: 4 },
+  balanceSub: { color: colors.onPrimaryMuted, fontSize: 13 },
   kLabel: { color: colors.muted, fontSize: 13 },
   kValue: { fontSize: 18, fontWeight: '800', marginVertical: 4 },
   kSub: { color: colors.muted, fontSize: 12 },
@@ -241,6 +241,6 @@ const s = StyleSheet.create({
   tr: { flexDirection: 'row', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.border },
   th: { borderBottomColor: colors.text },
   td: { flex: 1, fontSize: 10, color: colors.text, textAlign: 'right' },
-  track: { height: 8, backgroundColor: '#EEF1F5', borderRadius: 4, marginTop: 4 },
+  track: { height: 8, backgroundColor: colors.track, borderRadius: 4, marginTop: 4 },
   fill: { height: 8, backgroundColor: colors.despesa, borderRadius: 4 },
 });

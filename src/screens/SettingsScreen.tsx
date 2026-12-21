@@ -147,7 +147,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <View style={s.chips}>
           {DAYS.map((d) => (
             <Pressable key={d} onPress={() => saveSettings({ ...settings, daysBefore: d })} style={[s.chip, settings.daysBefore === d && s.chipOn]}>
-              <Text style={[s.chipText, settings.daysBefore === d && { color: '#fff' }]}>{d === 0 ? 'Só no dia' : `${d} dia(s)`}</Text>
+              <Text style={[s.chipText, settings.daysBefore === d && { color: colors.onPrimary }]}>{d === 0 ? 'Só no dia' : `${d} dia(s)`}</Text>
             </Pressable>
           ))}
         </View>
@@ -158,7 +158,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
         <View style={s.chips}>
           {HOURS.map((h) => (
             <Pressable key={h} onPress={() => saveSettings({ ...settings, hour: h })} style={[s.chip, settings.hour === h && s.chipOn]}>
-              <Text style={[s.chipText, settings.hour === h && { color: '#fff' }]}>{String(h).padStart(2, '0')}:00</Text>
+              <Text style={[s.chipText, settings.hour === h && { color: colors.onPrimary }]}>{String(h).padStart(2, '0')}:00</Text>
             </Pressable>
           ))}
         </View>
@@ -175,7 +175,7 @@ export default function SettingsScreen({ onWiped, onSignOut }: { onWiped: () => 
             const on = (kind ?? 'none') === k;
             return (
               <Pressable key={k} onPress={() => (on && k !== 'none' ? setSetupKind(k as LockKind) : !on && chooseLock(k))} style={[s.chip, on && s.chipOn]}>
-                <Text style={[s.chipText, on && { color: '#fff' }]}>{label}</Text>
+                <Text style={[s.chipText, on && { color: colors.onPrimary }]}>{label}</Text>
               </Pressable>
             );
           })}
@@ -226,6 +226,6 @@ const s = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 13 },
   section: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 24, marginBottom: 8 },
   link: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
-  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: '#fff', color: colors.text },
+  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, fontSize: 15, backgroundColor: colors.surface, color: colors.text },
   linkText: { fontSize: 15, color: colors.primary, fontWeight: '600' },
 });

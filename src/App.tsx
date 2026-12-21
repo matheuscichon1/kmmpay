@@ -140,10 +140,10 @@ const s = StyleSheet.create({
   header: { fontSize: 22, fontWeight: '800', color: colors.text, paddingHorizontal: 16, paddingTop: 4 },
   fab: {
     position: 'absolute', right: 20, bottom: 84, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary,
-    alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },
+    alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: colors.shadow, shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },
   },
-  fabText: { color: '#fff', fontSize: 30, marginTop: -2 },
-  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: '#fff', paddingBottom: 8 },
+  fabText: { color: colors.onPrimary, fontSize: 30, marginTop: -2 },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, paddingBottom: 8 },
   tab: { flex: 1, alignItems: 'center', paddingTop: 8 },
   tabLabel: { fontSize: 11, color: colors.muted, marginTop: 2 },
 });
